@@ -47,6 +47,10 @@ jobs:
           New-Item -ItemType Directory -Force dist/windows | Out-Null
           python scripts/run_checked.py 120 -- "$env:RUNNER_TEMP/godot/Godot_v4.3-stable_win64_console.exe" --headless --path game --editor --import --quit
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/run_checked.py 30 -- "$env:RUNNER_TEMP/godot/Godot_v4.3-stable_win64_console.exe" --headless --path game --check-only --script res://car_view.gd
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/run_checked.py 30 -- "$env:RUNNER_TEMP/godot/Godot_v4.3-stable_win64_console.exe" --headless --path game --check-only --script res://main.gd
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/run_checked.py 90 -- "$env:RUNNER_TEMP/godot/Godot_v4.3-stable_win64_console.exe" --headless --path game --script res://tests/smoke.gd
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/run_checked.py 120 -- "$env:RUNNER_TEMP/godot/Godot_v4.3-stable_win64_console.exe" --headless --path game --export-release Windows
@@ -100,6 +104,8 @@ jobs:
           mkdir -p dist/android "$HOME/.config/godot"
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" > "$HOME/.config/godot/editor_settings-4.tres"
           python scripts/run_checked.py 120 -- "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --headless --path game --editor --import --quit
+          python scripts/run_checked.py 30 -- "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --headless --path game --check-only --script res://car_view.gd
+          python scripts/run_checked.py 30 -- "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --headless --path game --check-only --script res://main.gd
           python scripts/run_checked.py 90 -- "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --headless --path game --script res://tests/smoke.gd
           GODOT="$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64"
           "$GODOT" --headless --path game --script res://tests/network_smoke.gd -- host &

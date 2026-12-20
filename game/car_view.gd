@@ -113,7 +113,7 @@ func _process(delta: float) -> void:
 	var blend := minf(delta * 15.0, 1.0)
 	state_age = minf(state_age + delta, 0.1)
 	for i in 12:
-		var predicted := target[i]
+		var predicted: Vector3 = target[i]
 		if velocity.size() == 12: predicted += velocity[i] * state_age
 		points[i] = points[i].lerp(predicted, blend)
 	surface.clear_surfaces()
@@ -132,15 +132,15 @@ func _process(delta: float) -> void:
 	surface.surface_end()
 	# The passenger compartment is constructed from the same eight frame nodes,
 	# so its roof and glass deform with the chassis instead of a damage swap.
-	var up := ((points[4] + points[5] + points[6] + points[7]) - (points[0] + points[1] + points[2] + points[3])).normalized()
-	var back_l := points[4].lerp(points[6], 0.28)
-	var back_r := points[5].lerp(points[7], 0.28)
-	var front_l := points[4].lerp(points[6], 0.72)
-	var front_r := points[5].lerp(points[7], 0.72)
-	var roof_bl := back_l.lerp(back_r, 0.15).lerp(front_l, 0.10) + up * 0.48
-	var roof_br := back_r.lerp(back_l, 0.15).lerp(front_r, 0.10) + up * 0.48
-	var roof_fl := front_l.lerp(front_r, 0.15).lerp(back_l, 0.18) + up * 0.48
-	var roof_fr := front_r.lerp(front_l, 0.15).lerp(back_r, 0.18) + up * 0.48
+	var up: Vector3 = ((points[4] + points[5] + points[6] + points[7]) - (points[0] + points[1] + points[2] + points[3])).normalized()
+	var back_l: Vector3 = points[4].lerp(points[6], 0.28)
+	var back_r: Vector3 = points[5].lerp(points[7], 0.28)
+	var front_l: Vector3 = points[4].lerp(points[6], 0.72)
+	var front_r: Vector3 = points[5].lerp(points[7], 0.72)
+	var roof_bl: Vector3 = back_l.lerp(back_r, 0.15).lerp(front_l, 0.10) + up * 0.48
+	var roof_br: Vector3 = back_r.lerp(back_l, 0.15).lerp(front_r, 0.10) + up * 0.48
+	var roof_fl: Vector3 = front_l.lerp(front_r, 0.15).lerp(back_l, 0.18) + up * 0.48
+	var roof_fr: Vector3 = front_r.lerp(front_l, 0.15).lerp(back_r, 0.18) + up * 0.48
 	surface.surface_begin(Mesh.PRIMITIVE_TRIANGLES, glass)
 	draw_quad(back_l, back_r, roof_br, roof_bl)
 	draw_quad(front_r, front_l, roof_fl, roof_fr)
@@ -164,8 +164,8 @@ func _process(delta: float) -> void:
 		rear_lamps[i].position = points[i].lerp(points[4 + i], 0.30) - f * 0.10
 		beams[i].position = front_lamps[i].position + f * 0.1
 		if beams[i].visible:
-			var up := Vector3.FORWARD if absf(f.dot(Vector3.UP)) > 0.98 else Vector3.UP
-			beams[i].look_at(beams[i].global_position + f, up)
+			var beam_up := Vector3.FORWARD if absf(f.dot(Vector3.UP)) > 0.98 else Vector3.UP
+			beams[i].look_at(beams[i].global_position + f, beam_up)
 
 func draw_quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
 	var normal := (b - a).cross(c - a).normalized()
@@ -175,7 +175,7 @@ func draw_quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
 
 func cockpit_position() -> Vector3:
 	if points.size() != 12: return Vector3.ZERO
-	var up := ((points[4] + points[5] + points[6] + points[7]) - (points[0] + points[1] + points[2] + points[3])).normalized()
+	var up: Vector3 = ((points[4] + points[5] + points[6] + points[7]) - (points[0] + points[1] + points[2] + points[3])).normalized()
 	return (points[4] + points[5] + points[6] + points[7]) / 4.0 + up * 0.3 + forward() * 0.15
 
 func center() -> Vector3:
@@ -186,5 +186,5 @@ func center() -> Vector3:
 func forward() -> Vector3:
 	if points.size() != 12:
 		return Vector3.FORWARD
-	var f := (points[2] + points[3] - points[0] - points[1]).normalized()
+	var f: Vector3 = (points[2] + points[3] - points[0] - points[1]).normalized()
 	return f if f.length_squared() > 0.01 else Vector3.FORWARD

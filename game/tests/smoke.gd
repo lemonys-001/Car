@@ -41,6 +41,10 @@ func run_tests() -> void:
 	var scene = load("res://main.tscn").instantiate()
 	root.add_child(scene)
 	await process_frame
+	if not scene.has_method("start_solo"):
+		push_error("Main game script failed to load")
+		quit(1)
+		return
 	scene.start_solo()
 	await process_frame
 	check(scene.cars.size() == 1, "solo game creates car")

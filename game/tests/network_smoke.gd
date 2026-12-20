@@ -12,6 +12,10 @@ func run_test() -> void:
 	var scene = load("res://main.tscn").instantiate()
 	root.add_child(scene)
 	await process_frame
+	if not scene.has_method("start_solo"):
+		push_error("Main game script failed to load")
+		quit(1)
+		return
 	if host:
 		scene.host_game()
 		if scene.mode != "host":
