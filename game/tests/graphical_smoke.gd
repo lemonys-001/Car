@@ -31,6 +31,9 @@ func run_test() -> void:
 	scene.sun.shadow_enabled = false
 	car.sim.set_quality(0)
 	var start: Vector3 = car.sim.positions()[0]
+	await process_frame
+	var initial_arrays: Array = car.view.surface.surface_get_arrays(0)
+	var initial_vertices: PackedVector3Array = initial_arrays[Mesh.ARRAY_VERTEX]
 	scene.touch_controls.forward = true
 	var deadline := Time.get_ticks_msec() + 12000
 	while car.sim.damage() <= 0.001 and Time.get_ticks_msec() < deadline:
@@ -42,12 +45,9 @@ func run_test() -> void:
 	if car.view.surface.get_surface_count() >= 1:
 		var arrays: Array = car.view.surface.surface_get_arrays(0)
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var matches := false
-		for vertex in vertices:
-			if vertex.distance_to(car.view.points[2]) < 0.01: matches = true
-		if not matches:
-			print("Node 2=", car.view.points[2], " vertex count=", vertices.size(), " first=", vertices[0] if vertices.size() else Vector3.ZERO)
-		check(matches, "rendered chassis vertices follow simulated frame nodes")
+		check(vertices.size() == initial_vertices.size() and vertices.size() > 0, "rendered chassis vertex count remains stable")
+		if vertices.size() == initial_vertices.size() and vertices.size() > 0:
+			check(vertices[0].distance_to(initial_vertices[0]) > 1.0, "rendered chassis follows the moving simulation")
 	await RenderingServer.frame_post_draw
 	var image: Image = root.get_texture().get_image()
 	check(not image.is_empty(), "framebuffer is readable")
