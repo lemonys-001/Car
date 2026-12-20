@@ -44,7 +44,7 @@ func run_test() -> void:
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var matches := false
 		for vertex in vertices:
-			if vertex.distance_to(car.view.points[0]) < 0.01: matches = true
+			if vertex.distance_to(car.view.points[2]) < 0.01: matches = true
 		check(matches, "rendered chassis vertices follow simulated frame nodes")
 	await RenderingServer.frame_post_draw
 	var image: Image = root.get_texture().get_image()
