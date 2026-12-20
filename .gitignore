@@ -1,0 +1,11 @@
+/build/
+/game/.godot/
+/game/bin/
+/native/*.os
+/src/*.os
+/dist/
+.sconsign.dblite
+*.obj
+*.pdb
+__pycache__/
+*.pyc

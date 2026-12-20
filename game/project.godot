@@ -1,0 +1,16 @@
+; FlexDrive native 3D game
+config_version=5
+[application]
+config/name="FlexDrive"
+run/main_scene="res://main.tscn"
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/handheld/orientation=4
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.54, 0.71, 0.81, 1)
+[physics]
+common/physics_ticks_per_second=60
