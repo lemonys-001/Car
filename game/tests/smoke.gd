@@ -79,5 +79,6 @@ func run_tests() -> void:
 	check(scene.cars.size() == 1, "off-road game starts")
 	scene.leave_game()
 	scene.queue_free()
+	await process_frame
 	if failures == 0: print("FlexDrive smoke tests passed")
 	quit(1 if failures else 0)

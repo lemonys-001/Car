@@ -1,6 +1,7 @@
 extends Node3D
 
 var mesh_instance: MeshInstance3D
+var draw_enabled := DisplayServer.get_name() != "headless"
 var surface := ImmediateMesh.new()
 var wheel_instances: Array[MeshInstance3D] = []
 var points := PackedVector3Array()
@@ -37,7 +38,7 @@ func _ready() -> void:
 	tire.roughness = 0.9
 	mesh_instance = MeshInstance3D.new()
 	add_child(mesh_instance)
-	mesh_instance.mesh = surface
+	if draw_enabled: mesh_instance.mesh = surface
 	for i in 4:
 		var wheel := MeshInstance3D.new()
 		var cylinder := CylinderMesh.new()
@@ -45,7 +46,7 @@ func _ready() -> void:
 		cylinder.bottom_radius = 0.36
 		cylinder.height = 0.24
 		cylinder.radial_segments = 16
-		wheel.mesh = cylinder
+		if draw_enabled: wheel.mesh = cylinder
 		wheel.material_override = tire
 		wheel.rotation.z = PI / 2.0
 		add_child(wheel)
@@ -78,7 +79,7 @@ func make_lamp(mat: StandardMaterial3D) -> MeshInstance3D:
 	var shape := SphereMesh.new()
 	shape.radius = 0.10
 	shape.height = 0.20
-	lamp.mesh = shape
+	if draw_enabled: lamp.mesh = shape
 	lamp.material_override = mat
 	add_child(lamp)
 	return lamp
@@ -116,6 +117,9 @@ func _process(delta: float) -> void:
 		var predicted: Vector3 = target[i]
 		if velocity.size() == 12: predicted += velocity[i] * state_age
 		points[i] = points[i].lerp(predicted, blend)
+	# A dedicated host has no display; keep simulation/replication active without
+	# allocating and rebuilding GPU geometry in Godot's dummy renderer.
+	if not draw_enabled: return
 	surface.clear_surfaces()
 	surface.surface_begin(Mesh.PRIMITIVE_TRIANGLES, paint)
 	# Each chassis face is drawn from the solver's actual simulated frame nodes.

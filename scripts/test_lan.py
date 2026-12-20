@@ -7,9 +7,12 @@ import sys
 import tempfile
 import time
 
-if len(sys.argv) != 2:
-    raise SystemExit("usage: test_lan.py GODOT_EXECUTABLE")
+if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] != "--allow-no-renderer"):
+    raise SystemExit("usage: test_lan.py GODOT_EXECUTABLE [--allow-no-renderer]")
 godot = sys.argv[1]
+# Custom Godot builds compiled without any renderer print this diagnostic even
+# in --headless mode. Official builds must pass without this exception.
+allow_no_renderer = len(sys.argv) == 3
 common = [godot, "--headless", "--path", "game", "--script", "res://tests/network_smoke.gd", "--"]
 processes = []
 with tempfile.TemporaryDirectory(prefix="flexdrive-lan-") as tmp:
@@ -46,7 +49,8 @@ with tempfile.TemporaryDirectory(prefix="flexdrive-lan-") as tmp:
     expected = {"host": 0, "manual-abrupt-client": -9, "discovery-client": 0}
     failures = [name for name, proc, _, _ in processes if proc.returncode != expected[name]]
     for name, text in outputs.items():
-        if re.search(r"(?m)^(?:SCRIPT ERROR|ERROR):", text):
+        checked = text.replace("ERROR: No renderers available.", "") if allow_no_renderer else text
+        if re.search(r"(?m)^(?:SCRIPT ERROR|ERROR):", checked):
             failures.append(name + " runtime error")
     if failures:
         message = ", ".join(failures) + "\n" + "\n".join(

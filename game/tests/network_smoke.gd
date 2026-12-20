@@ -110,4 +110,5 @@ func run_test() -> void:
 			return
 	scene.leave_game()
 	scene.queue_free()
+	await process_frame
 	quit(0)

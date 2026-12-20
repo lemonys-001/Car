@@ -59,6 +59,10 @@ func _ready() -> void:
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
 
+func _exit_tree() -> void:
+	if is_instance_valid(engine_player): engine_player.stop()
+	engine_playback = null
+
 func load_settings() -> void:
 	var config := ConfigFile.new()
 	if config.load("user://settings.cfg") == OK:
@@ -99,6 +103,7 @@ func material(color: Color, roughness := 1.0) -> StandardMaterial3D:
 	return m
 
 func box(pos: Vector3, size: Vector3, color: Color, angle := 0.0) -> void:
+	if DisplayServer.get_name() == "headless": return
 	var instance := MeshInstance3D.new()
 	var shape := BoxMesh.new()
 	shape.size = size
@@ -134,6 +139,7 @@ func terrain_height(x: float, z: float) -> float:
 	return 0.6 + 0.45 * sin(x * 0.12) * cos(z * 0.13)
 
 func make_terrain() -> void:
+	if DisplayServer.get_name() == "headless": return
 	const CELLS := 64
 	const STEP := 160.0 / CELLS
 	var vertices := PackedVector3Array()
@@ -412,6 +418,7 @@ func build_ui() -> void:
 	button(pause_column, "LEAVE SESSION", leave_game)
 
 func build_audio() -> void:
+	if DisplayServer.get_name() == "headless": return
 	engine_player = AudioStreamPlayer.new()
 	var generator := AudioStreamGenerator.new()
 	generator.mix_rate = 22050.0
