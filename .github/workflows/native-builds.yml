@@ -98,6 +98,10 @@ jobs:
       - name: Install tools
         run: |
           pip install scons
+          if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y xvfb xauth
+          fi
           test -n "${ANDROID_HOME:-}" || { echo "::error::Android SDK is not present on runner"; exit 1; }
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           yes | sdkmanager --licenses >/dev/null || true
@@ -119,9 +123,18 @@ jobs:
           RUN_CHECKED_STRICT=1 python scripts/run_checked.py 90 -- "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --headless --path game --script res://tests/smoke.gd
           GODOT="$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64"
           python scripts/test_lan.py "$GODOT"
+          mkdir -p dist/qa
+          FLEXDRIVE_SCREENSHOT="$GITHUB_WORKSPACE/dist/qa/driving.png" LIBGL_ALWAYS_SOFTWARE=1 RUN_CHECKED_STRICT=1 python scripts/run_checked.py 60 -- xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --audio-driver Dummy --rendering-method gl_compatibility --path game --script res://tests/graphical_smoke.gd
           python scripts/run_checked.py 120 -- "$GODOT" --headless --path game --export-debug Android
       - uses: actions/upload-artifact@v4
         with:
           name: FlexDrive-Android-arm64
           path: dist/android/*.apk
           if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: FlexDrive-graphical-test
+          path: dist/qa/*.png
+          if-no-files-found: ignore

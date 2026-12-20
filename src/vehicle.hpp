@@ -121,13 +121,13 @@ public:
         const double half_width = variant == 1 ? 0.68 : (variant == 2 ? 0.84 : 0.72);
         const double half_length = variant == 1 ? 1.35 : (variant == 2 ? 1.65 : 1.45);
         const double mass = variant == 1 ? 60 : (variant == 2 ? 125 : 85);
-        const double stiffness = variant == 1 ? 17000 : (variant == 2 ? 26000 : 19000);
+        const double stiffness = variant == 1 ? 17000 : (variant == 2 ? 40000 : 19000);
         // Bottom and top corners: rear left/right, front left/right.
         for(int layer=0;layer<2;++layer) for(int end=0;end<2;++end) for(int side=0;side<2;++side)
             body.add_node({origin.x+(side?half_width:-half_width),origin.y+0.72+layer*0.65,origin.z+(end?half_length:-half_length)},mass,0.12);
         // Triangulated space frame, including diagonal reinforcement.
         for(int a=0;a<8;++a) for(int b=a+1;b<8;++b)
-            body.add_beam(a,b,stiffness,260,0.13,0.85);
+            body.add_beam(a,b,stiffness,260,0.25,0.85);
         for(int i=0;i<4;++i) {
             auto p=body.nodes[i].position; p.x+=(i%2?0.18:-0.18); p.y=origin.y+0.38;
             body.add_node(p,variant == 2 ? 45 : 35,0.36);

@@ -53,6 +53,7 @@ int main() {
         for (int i=0; i<120; ++i) v.advance(1.0/60);
         distances[kind]=v.nodes()[0].position.z-z0;
         assert(distances[kind]>1.0);
+        assert(v.damage()<1e-8); // ordinary acceleration must not permanently bend the frame
     }
     std::cout << "Vehicle distances: " << distances[0] << ", " << distances[1] << ", " << distances[2] << '\n';
     assert(std::abs(distances[0]-distances[1])>0.1 && std::abs(distances[0]-distances[2])>0.1);
