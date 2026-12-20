@@ -45,14 +45,24 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist/windows | Out-Null
+          $godotSettings = Join-Path $env:APPDATA "Godot"
+          New-Item -ItemType Directory -Force $godotSettings | Out-Null
+          @'
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          filesystem/on_save/safe_save_on_backup_then_rename = false
+          '@ | Set-Content -Encoding utf8 (Join-Path $godotSettings "editor_settings-4.3.tres")
           python scripts/run_checked.py 120 -- "$env:RUNNER_TEMP/godot/Godot_v4.3-stable_win64_console.exe" --headless --path game --editor --import --quit
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/run_checked.py 30 -- "$env:RUNNER_TEMP/godot/Godot_v4.3-stable_win64_console.exe" --headless --path game --check-only --script res://car_view.gd
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/run_checked.py 30 -- "$env:RUNNER_TEMP/godot/Godot_v4.3-stable_win64_console.exe" --headless --path game --check-only --script res://main.gd
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:RUN_CHECKED_STRICT = "1"
           python scripts/run_checked.py 90 -- "$env:RUNNER_TEMP/godot/Godot_v4.3-stable_win64_console.exe" --headless --path game --script res://tests/smoke.gd
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item Env:RUN_CHECKED_STRICT
           python scripts/run_checked.py 120 -- "$env:RUNNER_TEMP/godot/Godot_v4.3-stable_win64_console.exe" --headless --path game --export-release Windows
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build Windows installer
@@ -106,20 +116,9 @@ jobs:
           python scripts/run_checked.py 120 -- "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --headless --path game --editor --import --quit
           python scripts/run_checked.py 30 -- "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --headless --path game --check-only --script res://car_view.gd
           python scripts/run_checked.py 30 -- "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --headless --path game --check-only --script res://main.gd
-          python scripts/run_checked.py 90 -- "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --headless --path game --script res://tests/smoke.gd
+          RUN_CHECKED_STRICT=1 python scripts/run_checked.py 90 -- "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --headless --path game --script res://tests/smoke.gd
           GODOT="$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64"
-          "$GODOT" --headless --path game --script res://tests/network_smoke.gd -- host &
-          HOST_PID=$!
-          sleep 2
-          "$GODOT" --headless --path game --script res://tests/network_smoke.gd -- client manual abort &
-          CLIENT_PID=$!
-          "$GODOT" --headless --path game --script res://tests/network_smoke.gd -- client
-          set +e
-          wait "$CLIENT_PID"
-          CLIENT_STATUS=$?
-          set -e
-          if [ "$CLIENT_STATUS" -ne 137 ]; then echo "Unexpected killed-client status: $CLIENT_STATUS"; exit 1; fi
-          wait "$HOST_PID"
+          python scripts/test_lan.py "$GODOT"
           python scripts/run_checked.py 120 -- "$GODOT" --headless --path game --export-debug Android
       - uses: actions/upload-artifact@v4
         with:

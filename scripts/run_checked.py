@@ -1,5 +1,6 @@
 """Run a command with a timeout and expose its tail as a CI annotation on failure."""
 import os
+import re
 import subprocess
 import sys
 
@@ -18,6 +19,10 @@ except subprocess.TimeoutExpired as exc:
     output += "\nCommand exceeded %d seconds.\n" % timeout
     code = 124
 print(output, end="" if output.endswith("\n") else "\n", flush=True)
+if not code and os.environ.get("RUN_CHECKED_STRICT") == "1":
+    if re.search(r"(?m)^(?:SCRIPT ERROR|ERROR):", output):
+        output += "\nRuntime error output detected despite zero exit status.\n"
+        code = 1
 if code:
     if os.environ.get("GITHUB_ACTIONS"):
         tail = output[-10000:].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
