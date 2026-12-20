@@ -7,6 +7,7 @@ on:
       - 'native/**'
       - 'game/**'
       - 'windows/**'
+      - 'scripts/**'
       - '.github/workflows/native-builds.yml'
   pull_request:
     paths:
@@ -14,6 +15,7 @@ on:
       - 'native/**'
       - 'game/**'
       - 'windows/**'
+      - 'scripts/**'
       - '.github/workflows/native-builds.yml'
 
 jobs:
@@ -43,11 +45,11 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist/windows | Out-Null
-          & "$env:RUNNER_TEMP/godot/Godot_v4.3-stable_win64_console.exe" --headless --path game --editor --import --quit
+          python scripts/run_checked.py 120 -- "$env:RUNNER_TEMP/godot/Godot_v4.3-stable_win64_console.exe" --headless --path game --editor --import --quit
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & "$env:RUNNER_TEMP/godot/Godot_v4.3-stable_win64_console.exe" --headless --path game --script res://tests/smoke.gd
+          python scripts/run_checked.py 90 -- "$env:RUNNER_TEMP/godot/Godot_v4.3-stable_win64_console.exe" --headless --path game --script res://tests/smoke.gd
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & "$env:RUNNER_TEMP/godot/Godot_v4.3-stable_win64_console.exe" --headless --path game --export-release Windows
+          python scripts/run_checked.py 120 -- "$env:RUNNER_TEMP/godot/Godot_v4.3-stable_win64_console.exe" --headless --path game --export-release Windows
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build Windows installer
         shell: pwsh
@@ -79,24 +81,26 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
       - name: Install tools
         run: |
           pip install scons
-          sdkmanager 'ndk;23.2.8568313' 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0'
+          test -n "${ANDROID_HOME:-}" || { echo "::error::Android SDK is not present on runner"; exit 1; }
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          yes | sdkmanager --licenses >/dev/null || true
+          python scripts/run_checked.py 600 -- sdkmanager 'ndk;23.2.8568313' 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0'
           git clone --depth 1 --branch godot-4.3-stable https://github.com/godotengine/godot-cpp.git "$RUNNER_TEMP/godot-cpp"
           python scripts/install_godot.py linux
       - name: Build native extension
         run: |
           cd native
-          scons -j2 "godot_cpp=$RUNNER_TEMP/godot-cpp" platform=linux target=template_debug arch=x86_64 build_profile=build_profile.json disable_exceptions=no
-          scons -j2 "godot_cpp=$RUNNER_TEMP/godot-cpp" platform=android target=template_debug arch=arm64 build_profile=build_profile.json disable_exceptions=no
+          python ../scripts/run_checked.py 900 -- scons -j2 "godot_cpp=$RUNNER_TEMP/godot-cpp" platform=linux target=template_debug arch=x86_64 build_profile=build_profile.json disable_exceptions=no
+          python ../scripts/run_checked.py 900 -- scons -j2 "godot_cpp=$RUNNER_TEMP/godot-cpp" platform=android target=template_debug arch=arm64 build_profile=build_profile.json disable_exceptions=no
       - name: Export Android debug APK
         run: |
           mkdir -p dist/android "$HOME/.config/godot"
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" > "$HOME/.config/godot/editor_settings-4.tres"
-          "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --headless --path game --editor --import --quit
-          "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --headless --path game --script res://tests/smoke.gd
+          python scripts/run_checked.py 120 -- "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --headless --path game --editor --import --quit
+          python scripts/run_checked.py 90 -- "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --headless --path game --script res://tests/smoke.gd
           GODOT="$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64"
           "$GODOT" --headless --path game --script res://tests/network_smoke.gd -- host &
           HOST_PID=$!
@@ -110,7 +114,7 @@ jobs:
           set -e
           if [ "$CLIENT_STATUS" -ne 137 ]; then echo "Unexpected killed-client status: $CLIENT_STATUS"; exit 1; fi
           wait "$HOST_PID"
-          "$GODOT" --headless --path game --export-debug Android
+          python scripts/run_checked.py 120 -- "$GODOT" --headless --path game --export-debug Android
       - uses: actions/upload-artifact@v4
         with:
           name: FlexDrive-Android-arm64
