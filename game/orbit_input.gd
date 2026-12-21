@@ -60,9 +60,3 @@ func _input(event: InputEvent) -> void:
 			var distance: float = positions[0].distance_to(positions[1])
 			if previous_pinch > 1.0 and distance > 1.0: zoomed.emit(clampf(previous_pinch / distance, 0.8, 1.25))
 			previous_pinch = distance
-
-func _draw() -> void:
-	if enabled and OS.has_feature("mobile"):
-		var area := camera_area()
-		draw_rect(area, Color(0.2, 0.8, 1.0, 0.22), false, 2.0)
-		draw_string(ThemeDB.fallback_font, area.position + Vector2(10, 22), "ORBIT · DRAG / PINCH", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.95, 1.0, 0.65))

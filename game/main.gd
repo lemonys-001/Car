@@ -262,6 +262,7 @@ func rebuild_map(kind: int) -> void:
 		camera_blocker(Vector3(-15, 1.5, 10), Vector3(2, 3, 6))
 		camera_blocker(Vector3(14, 1.5, -7), Vector3(2, 3, 6))
 		camera_blocker(Vector3(-6, 0.9, -15), Vector3(8, 0.2, 10.2), -atan(0.2))
+		camera_blocker(Vector3(-6, 1.9, -6.5), Vector3(8, 0.2, 7))
 		for side in [-1, 1]:
 			camera_blocker(Vector3(side * 78, 0.5, 0), Vector3(0.5, 1, 156))
 			camera_blocker(Vector3(0, 0.5, side * 78), Vector3(156, 1, 0.5))
@@ -275,6 +276,7 @@ func rebuild_map(kind: int) -> void:
 		box(Vector3(14, 1.5, -7), Vector3(2, 3, 6), Color(0.67, 0.35, 0.25))
 		# Ramp collision is handled by the native simulation.
 		box(Vector3(-6, 0.9, -15), Vector3(8, 0.2, 10.2), Color(0.43, 0.45, 0.45), -atan(0.2))
+		box(Vector3(-6, 1.9, -6.5), Vector3(8, 0.2, 7), Color(0.43, 0.45, 0.45))
 		for n in [-1, 1]:
 			box(Vector3(n * 78, 0.5, 0), Vector3(0.5, 1, 156), Color(0.72, 0.7, 0.62))
 			box(Vector3(0, 0.5, n * 78), Vector3(156, 1, 0.5), Color(0.72, 0.7, 0.62))

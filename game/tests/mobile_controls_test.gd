@@ -151,6 +151,17 @@ func run_tests() -> void:
 	mouse_button.pressed = false
 	root.push_input(mouse_button, true)
 	check(absf(scene.orbit_yaw - yaw_before) > 0.1, "right mouse drag rotates orbit")
+	var original_nodes: PackedVector3Array = scene.cars[1].sim.positions().duplicate()
+	var original_yaw: float = scene.orbit_yaw
+	for i in 8:
+		scene.orbit_rotate(Vector2(-TAU / (8.0 * 0.006 * scene.camera_sensitivity), 0))
+		scene._process(0.1)
+	check(absf(scene.orbit_yaw - original_yaw - TAU) < 0.01, "orbit permits a full 360-degree rotation")
+	check(scene.cars[1].sim.positions() == original_nodes, "orbit does not rotate or reset the simulated vehicle")
+	var draws_camera_border := false
+	for method in scene.orbit_input.get_script().get_script_method_list():
+		if method.name == "_draw": draws_camera_border = true
+	check(not draws_camera_border, "camera interaction has no visible debug border")
 	var distance_before: float = scene.orbit_distance
 	var wheel := InputEventMouseButton.new()
 	wheel.button_index = MOUSE_BUTTON_WHEEL_UP

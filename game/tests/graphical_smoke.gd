@@ -38,6 +38,11 @@ func run_test() -> void:
 	# Low graphics preset is used to make this reproducible on software renderers.
 	scene.sun.shadow_enabled = false
 	car.sim.set_quality(0)
+	# Explicitly settle the native simulation, then inspect the actual drawn
+	# imported model instead of only measuring freshly spawned node positions.
+	for i in 180: car.sim.advance(1.0 / 60.0)
+	car.view.set_state(car.sim.positions(), true, car.sim.velocities())
+	car.view._process(0.0)
 	var start: Vector3 = car.sim.positions()[0]
 	await process_frame
 	check(car.view.mesh_instance.get_child_count() > 20, "detailed sedan body and interior parts loaded")
@@ -52,7 +57,13 @@ func run_test() -> void:
 		check(wheel.get_child_count() > 0, "each wheel contains imported model geometry")
 	var initial_body_origin: Vector3 = car.view.mesh_instance.global_position
 	car.view._process(0.0)
+	check(car.view.mesh_instance.global_transform.basis.y.dot(Vector3.UP) > 0.98, "settled imported car is upright")
+	var body_inverse: Transform3D = car.view.mesh_instance.global_transform.affine_inverse()
 	for i in 4:
+		var local_wheel: Vector3 = body_inverse * car.view.wheel_instances[i].global_position
+		var source_pivot := Vector3(0.714 if i % 2 else -0.714, 0.303, 1.253 if i >= 2 else -1.253)
+		check(local_wheel.distance_to(source_pivot) < 0.16, "settled tyre is centered on its imported wheel arch")
+		check(car.view.wheel_instances[i].global_position.y > 0.25 and car.view.wheel_instances[i].global_position.y < 0.45, "settled tyre has sensible ground clearance")
 		var wheel_offset: Vector3 = car.view.wheel_instances[i].global_position - car.view.points[8 + i]
 		check(wheel_offset.length() > 0.15 and wheel_offset.length() < 0.6, "wheel aligns to source arch with calibrated solver offset")
 	await capture("02-driving-hud")

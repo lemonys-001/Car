@@ -1,6 +1,6 @@
 # FlexDrive
 
-FlexDrive is a native Godot 4.3 driving game under development. The scene uses a C++ GDExtension wrapping the repository's node-and-beam solver. Four separate wheel masses are spring-connected to the deformable frame; tire forces, gravity and collision contacts move the nodes used to draw the chassis. The current arena has a wall, obstacles and a ramp; three selectable physics presets differ in dimensions, mass, spring tuning and power, but all currently use the same sedan appearance. This is early gameplay, not the complete simulator originally requested.
+FlexDrive is a native Godot 4.3 driving game under development. The scene uses a C++ GDExtension wrapping the repository's node-and-beam solver. Four separate wheel masses are spring-connected to the deformable frame; damped force-based suspension guides maintain their local attachments, and tire forces, gravity and collision contacts move the nodes used to draw the chassis. A raised landing supports the end of the test ramp. The current arena has a wall, obstacles and a ramp; three selectable physics presets differ in dimensions, mass, spring tuning and power, but all currently use the same sedan appearance. This is early gameplay, not the complete simulator originally requested.
 
 ## Run from source
 
