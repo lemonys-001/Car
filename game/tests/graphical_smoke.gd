@@ -41,6 +41,8 @@ func run_test() -> void:
 	var start: Vector3 = car.sim.positions()[0]
 	await process_frame
 	check(car.view.mesh_instance.get_child_count() > 20, "detailed sedan body and interior parts loaded")
+	check(car.view.deform_parts.size() > 20, "one imported body made from detailed original surfaces")
+	check(car.view.find_children("*", "ImmediateMesh", true, false).is_empty(), "no primitive jelly chassis")
 	for wheel in car.view.wheel_instances:
 		check(wheel.get_child_count() > 0, "each wheel contains imported model geometry")
 	var initial_body_origin: Vector3 = car.view.mesh_instance.global_position
@@ -79,6 +81,22 @@ func run_test() -> void:
 	check(car.sim.damage() > 0.001, "wall crash produced damage")
 	check(wheel_rotated, "wheel rotation follows driving")
 	check(max_gap_change > 0.01, "wheel suspension moves relative to the chassis")
+	# Force an update to inspect the imported mesh data, not only frame nodes.
+	car.view.set_damage(car.sim.damage())
+	car.view._process(0.2)
+	check(car.view.deformation_active, "crash activates imported mesh deformation")
+	var moved_vertices := 0
+	var max_vertex_change := 0.0
+	for part in car.view.deform_parts:
+		var original: PackedVector3Array = part.source.arrays[Mesh.ARRAY_VERTEX]
+		var current: PackedVector3Array = part.instance.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		check(part.instance.mesh.surface_get_material(0) == part.source.material, "original material retained")
+		for i in original.size():
+			var change := original[i].distance_to(current[i])
+			if change > 0.0001: moved_vertices += 1
+			max_vertex_change = maxf(max_vertex_change, change)
+	print("Imported vertices changed: ", moved_vertices, "; largest displacement: ", max_vertex_change)
+	check(moved_vertices > 100 and max_vertex_change > 0.0003, "actual crash changes detailed imported vertices")
 	await capture("05-crash-site")
 	scene.toggle_inspection()
 	scene._process(1.0 / 60.0)
@@ -113,6 +131,11 @@ func run_test() -> void:
 	scene.reset_local_car()
 	await process_frame
 	check(car.sim.damage() == 0.0 and car.sim.broken_beams() == 0, "repair restores beam state")
+	car.view.set_damage(0.0)
+	car.view._process(0.2)
+	check(not car.view.deformation_active, "repair clears visual deformation")
+	for part in car.view.deform_parts:
+		check(part.instance.mesh == part.source.mesh, "repair restores original imported mesh")
 	var repaired_span: float = car.sim.positions()[0].distance_to(car.sim.positions()[7])
 	check(absf(repaired_span - initial_span) < 0.08, "repair restores frame geometry")
 	scene.leave_game()

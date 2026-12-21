@@ -755,6 +755,7 @@ func receive_snapshot(states: Dictionary, world_map: int) -> void:
 				cars[id].view.set_variant(int(s[5]))
 				cars[id].speed = s[1]
 				cars[id].damage = s[2]
+				cars[id].view.set_damage(float(s[2]))
 				cars[id].rpm = s[6]
 				cars[id].gear = s[7]
 				lights[id] = bool(s[8])
@@ -884,6 +885,7 @@ func _physics_process(delta: float) -> void:
 		cars[id].view.steering_angles = Vector2(sim.steering_angle(2), sim.steering_angle(3))
 		cars[id].speed = sim.speed()
 		cars[id].damage = sim.damage()
+		cars[id].view.set_damage(cars[id].damage)
 		cars[id].rpm = sim.rpm()
 		cars[id].gear = sim.gear()
 		cars[id].view.set_lamps(lights.get(id, false), controls[id].z > 0.1)

@@ -1,7 +1,8 @@
 extends Node3D
 
-# Original detailed sedan materials and meshes are flattened once. The body is
-# rigid for now; four split source wheels follow the soft-body wheel nodes.
+# Original detailed sedan surfaces are flattened once. After structural damage,
+# their vertices and normals are mapped to the eight simulated frame nodes.
+# Four split source wheels follow the independent soft-body wheel nodes.
 static var prepared_parts: Array = []
 var draw_enabled := DisplayServer.get_name() != "headless"
 var mesh_instance: Node3D
@@ -17,6 +18,12 @@ var headlights := false
 var braking := false
 var beams: Array[SpotLight3D] = []
 var brake_lights: Array[OmniLight3D] = []
+var deform_parts: Array = []
+var deformer: RefCounted
+var structural_damage := 0.0
+var deformation_active := false
+var deform_clock := 0.0
+var previous_offsets := PackedVector3Array()
 
 func _ready() -> void:
 	mesh_instance = Node3D.new()
@@ -26,6 +33,7 @@ func _ready() -> void:
 		add_child(wheel)
 		wheel_instances.append(wheel)
 	if draw_enabled:
+		deformer = ClassDB.instantiate("FlexVehicle")
 		if prepared_parts.is_empty(): prepare_sedan()
 		for part in prepared_parts:
 			var instance := MeshInstance3D.new()
@@ -35,6 +43,7 @@ func _ready() -> void:
 				wheel_instances[part.wheel].add_child(instance)
 			else:
 				mesh_instance.add_child(instance)
+				deform_parts.append({"instance": instance, "source": part})
 	for i in 2:
 		var light := SpotLight3D.new()
 		light.light_color = Color(1.0, 0.93, 0.78)
@@ -123,12 +132,45 @@ func add_prepared_part(arrays: Array, material: Material, wheel: int, name: Stri
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	if material != null: mesh.surface_set_material(0, material)
-	prepared_parts.append({"mesh": mesh, "material": material, "wheel": wheel, "name": name})
+	prepared_parts.append({"mesh": mesh, "arrays": arrays, "material": material, "wheel": wheel, "name": name})
+
+# Preserve imported UVs, materials, indices and normal-map tangents. The C++
+# mapper applies the frame field to real vertices and its inverse-transpose
+# Jacobian to smooth source normals. Bodies are per-car, not shared resources.
+func set_damage(value: float) -> void:
+	structural_damage = maxf(0.0, value)
+
+func update_deformation(orientation: Basis, origin: Vector3, force := false) -> void:
+	if not draw_enabled or deformer == null: return
+	if structural_damage <= 0.000001:
+		if deformation_active:
+			for part in deform_parts: part.instance.mesh = part.source.mesh
+			deformation_active = false
+			previous_offsets.clear()
+		return
+	var half_width := 0.68 if variant == 1 else (0.84 if variant == 2 else 0.72)
+	var half_length := 1.35 if variant == 1 else (1.65 if variant == 2 else 1.45)
+	var inverse := orientation.inverse()
+	var offsets := PackedVector3Array()
+	for i in 8:
+		var rest := Vector3(half_width if i % 2 else -half_width, 0.72 + 0.65 * (i >> 2), half_length if (i % 4) >= 2 else -half_length)
+		offsets.append(inverse * (points[i] - origin) - rest)
+	var max_change := 1.0 if previous_offsets.size() != 8 else 0.0
+	if previous_offsets.size() == 8:
+		for i in 8: max_change = maxf(max_change, offsets[i].distance_to(previous_offsets[i]))
+	if not force and max_change < 0.001: return
+	for part in deform_parts:
+		var arrays: Array = deformer.deform_surface(part.source.arrays, offsets)
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		if part.source.material != null: mesh.surface_set_material(0, part.source.material)
+		part.instance.mesh = mesh
+	previous_offsets = offsets
+	deformation_active = true
 
 func set_lamps(head: bool, brake: bool) -> void:
 	headlights = head
 	braking = brake
-	# The detailed model is currently rigid; the simulation still tracks damage.
 	var lit := head
 	for light in beams: light.visible = lit
 	for light in brake_lights: light.light_energy = 0.7 if brake else 0.0
@@ -162,6 +204,10 @@ func _process(delta: float) -> void:
 	var orientation := Basis(right, up, f).orthonormalized()
 	var origin: Vector3 = center() - orientation.y * 0.72
 	mesh_instance.global_transform = Transform3D(orientation, origin)
+	deform_clock += delta
+	if deform_clock >= 0.15 or (deformation_active and structural_damage <= 0.000001):
+		deform_clock = 0.0
+		update_deformation(orientation, origin)
 	if velocity.size() == 12:
 		var wheel_speed := 0.0
 		for i in 4: wheel_speed += velocity[8 + i].dot(f) * 0.25

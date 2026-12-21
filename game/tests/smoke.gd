@@ -17,6 +17,26 @@ func run_tests() -> void:
 		return
 	var vehicle = ClassDB.instantiate("FlexVehicle")
 	check(vehicle.positions().size() == 12, "vehicle has eight chassis and four wheel nodes")
+	# Synthetic front-corner displacement validates the actual native vertex
+	# mapping, normal transformation and locality independent of GPU rendering.
+	var mesh_arrays := []
+	mesh_arrays.resize(Mesh.ARRAY_MAX)
+	mesh_arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(0.0, 0.8, -1.4), Vector3(0.65, 0.8, 1.4), Vector3(-0.65, 0.8, 1.4)])
+	mesh_arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP])
+	mesh_arrays[Mesh.ARRAY_TANGENT] = PackedFloat32Array([1,0,0,1, 1,0,0,1, 1,0,0,1])
+	var offsets := PackedVector3Array()
+	offsets.resize(8)
+	offsets[3] = Vector3(0, -0.25, -0.4)
+	offsets[7] = Vector3(0, -0.25, -0.4)
+	var deformed: Array = vehicle.deform_surface(mesh_arrays, offsets)
+	var deformed_vertices: PackedVector3Array = deformed[Mesh.ARRAY_VERTEX]
+	var original_vertices: PackedVector3Array = mesh_arrays[Mesh.ARRAY_VERTEX]
+	check(deformed_vertices[1].distance_to(original_vertices[1]) > 0.25, "front impact moves corresponding vertices")
+	check(deformed_vertices[0].distance_to(original_vertices[0]) < 0.01, "front impact remains localized")
+	check(deformed_vertices[2].distance_to(original_vertices[2]) < deformed_vertices[1].distance_to(original_vertices[1]) * 0.1, "opposite side is less deformed")
+	var updated_normals: PackedVector3Array = deformed[Mesh.ARRAY_NORMAL]
+	check(updated_normals[1].distance_to(Vector3.UP) > 0.01 and absf(updated_normals[1].length() - 1.0) < 0.001, "normals follow deformation Jacobian")
+	check(original_vertices[1] == Vector3(0.65, 0.8, 1.4), "source mesh remains unchanged")
 	vehicle.reset(Vector3(20, 0, -30))
 	var start: PackedVector3Array = vehicle.positions()
 	vehicle.set_controls(0, 1, 0)
