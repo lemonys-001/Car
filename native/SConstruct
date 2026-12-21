@@ -1,0 +1,10 @@
+import os
+cpp = ARGUMENTS.get('godot_cpp', os.environ.get('GODOT_CPP', '../godot-cpp'))
+env = SConscript(os.path.join(cpp, 'SConstruct'))
+env.Append(CPPPATH=['../src'])
+# Match the .gdextension manifest for both native MSVC and MinGW cross-builds.
+if env['platform'] == 'windows':
+    env['SHLIBPREFIX'] = ''
+sources = [File('vehicle_sim.cpp'), File('../src/soft_body.cpp')]
+library = env.SharedLibrary('../game/bin/flexdrive{}{}'.format(env['suffix'], env['SHLIBSUFFIX']), source=sources)
+Default(library)
