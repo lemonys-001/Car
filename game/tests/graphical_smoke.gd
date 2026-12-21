@@ -196,6 +196,33 @@ func run_test() -> void:
 		check(part.instance.mesh == part.source.mesh, "repair restores original imported mesh")
 	var repaired_span: float = car.sim.positions()[0].distance_to(car.sim.positions()[7])
 	check(absf(repaired_span - initial_span) < 0.08, "repair restores frame geometry")
+	# Two reproducible real native collisions, followed by a physical reverse
+	# impulse to clear the wall for a readable, unobstructed screenshot.
+	scene.set_physics_process(false)
+	scene.set_process(false)
+	for impact in ["front", "side"]:
+		var spawn := Vector3(0, 0, 20.5) if impact == "front" else Vector3(10.2, 0, -7)
+		car.sim.reset(spawn)
+		for i in 120: car.sim.advance(1.0 / 60.0)
+		var impulse := Vector3(0, 0, 916.0 * 16.0) if impact == "front" else Vector3(916.0 * 16.0, 0, 0)
+		car.sim.apply_impulse(impulse)
+		for i in 180: car.sim.advance(1.0 / 60.0)
+		check(car.sim.damage() > 0.001, impact + " impact produces real damage")
+		var reverse_impulse := Vector3(0, 0, -916.0 * 3.0) if impact == "front" else Vector3(-916.0 * 3.0, 0, 0)
+		car.sim.apply_impulse(reverse_impulse)
+		for i in 90: car.sim.advance(1.0 / 60.0)
+		car.view.set_state(car.sim.positions(), true, car.sim.velocities())
+		car.view.set_damage(car.sim.damage())
+		car.view._process(0.2)
+		check(car.view.deformation_active, impact + " impact is mapped to the rendered car")
+		center = car.view.center() + Vector3.UP * 0.6
+		front = car.view.forward()
+		right = Vector3(front.z, 0, -front.x).normalized()
+		scene.camera.position = center + front * 4.6 + right * 2.9 + Vector3.UP * 1.5 if impact == "front" else center + right * 5.3 + Vector3.UP * 1.7
+		scene.camera.look_at(center)
+		await capture("07-front-impact" if impact == "front" else "08-side-impact")
+	scene.set_physics_process(true)
+	scene.set_process(true)
 	scene.leave_game()
 	scene.queue_free()
 	await process_frame
