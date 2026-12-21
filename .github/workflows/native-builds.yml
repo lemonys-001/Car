@@ -141,6 +141,8 @@ jobs:
         if: always()
         run: |
           python -m pip install -q pillow
+          python scripts/annotate_preview.py dist/qa/01-main-menu.png
+          python scripts/annotate_preview.py dist/qa/00-garage.png
           python scripts/annotate_preview.py dist/qa/03-front-three-quarter.png
           python scripts/annotate_preview.py dist/qa/05-crash-site.png
           python scripts/annotate_preview.py dist/qa/06-simulated-mobile-landscape.png

@@ -3,6 +3,8 @@ extends Node3D
 const CarView = preload("res://car_view.gd")
 const MobileControls = preload("res://mobile_controls.gd")
 const OrbitInput = preload("res://orbit_input.gd")
+const ShowcaseMenu = preload("res://showcase_menu.gd")
+const DrivingHUD = preload("res://driving_hud.gd")
 const PORT := 24844
 const DISCOVERY_PORT := 24845
 const MAX_PLAYERS := 8
@@ -56,7 +58,7 @@ var last_input := {}
 var local_controls := Vector3.ZERO # steer, throttle, brake
 var touch_controls := {"left": false, "right": false, "forward": false, "reverse": false, "brake": false}
 var camera: Camera3D
-var hud: Label
+var hud: Control
 var status_label: Label
 var menu: Control
 var address: LineEdit
@@ -333,115 +335,11 @@ func build_ui() -> void:
 	interface_theme = make_theme()
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	menu = Control.new()
+	menu = ShowcaseMenu.new()
 	menu.theme = interface_theme
-	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(menu)
-	var backdrop := ColorRect.new()
-	backdrop.color = Color(0.02, 0.04, 0.06, 0.78)
-	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	menu.add_child(backdrop)
-	var scroller := ScrollContainer.new()
-	scroller.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scroller.offset_left = 30
-	scroller.offset_top = 20
-	scroller.offset_right = -600
-	scroller.offset_bottom = -20
-	scroller.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	menu.add_child(scroller)
-	var column := VBoxContainer.new()
-	column.custom_minimum_size.x = 510
-	column.add_theme_constant_override("separation", 10)
-	scroller.add_child(column)
-	var title := Label.new()
-	title.text = "FLEXDRIVE"
-	title.add_theme_font_size_override("font_size", 40)
-	column.add_child(title)
-	var subtitle := Label.new()
-	subtitle.text = "SOFT-BODY TEST ARENA"
-	column.add_child(subtitle)
-	var vehicle_select := OptionButton.new()
-	for label in ["SEDAN · STANDARD PHYSICS", "SEDAN · SPORT PHYSICS", "SEDAN · HEAVY PHYSICS"]:
-		vehicle_select.add_item("VEHICLE: " + label)
-	vehicle_select.item_selected.connect(func(index: int): selected_vehicle = index)
-	column.add_child(vehicle_select)
-	map_select = OptionButton.new()
-	map_select.add_item("MAP: TEST ARENA")
-	map_select.add_item("MAP: OFF ROAD")
-	map_select.item_selected.connect(select_map)
-	column.add_child(map_select)
-	button(column, "DRIVE SOLO", start_solo)
-	var limit_row := HBoxContainer.new()
-	var limit_label := Label.new()
-	limit_label.text = "MAX PLAYERS"
-	limit_row.add_child(limit_label)
-	var limit := SpinBox.new()
-	limit.min_value = 2
-	limit.max_value = MAX_PLAYERS
-	limit.value = player_limit
-	limit.value_changed.connect(func(value: float): player_limit = int(value))
-	limit_row.add_child(limit)
-	column.add_child(limit_row)
-	button(column, "HOST LAN", host_game)
-	address = LineEdit.new()
-	address.placeholder_text = "Host IP address"
-	address.text = "127.0.0.1"
-	address.custom_minimum_size = Vector2(200, 44)
-	var connection_row := HBoxContainer.new()
-	connection_row.add_child(address)
-	port_input = SpinBox.new()
-	port_input.min_value = 1024
-	port_input.max_value = 65535
-	port_input.value = game_port
-	port_input.custom_minimum_size = Vector2(110, 44)
-	port_input.value_changed.connect(func(value: float): game_port = int(value))
-	connection_row.add_child(port_input)
-	column.add_child(connection_row)
-	button(column, "JOIN LAN", join_game)
-	button(column, "DISCOVER LAN", discover_games)
-	var quality := OptionButton.new()
-	for label in ["LOW", "MEDIUM", "HIGH", "ULTRA"]:
-		quality.add_item("QUALITY: " + label)
-	quality.select(physics_quality)
-	quality.item_selected.connect(set_quality)
-	column.add_child(quality)
-	var sensitivity_label := Label.new()
-	sensitivity_label.text = "STEERING SENSITIVITY"
-	column.add_child(sensitivity_label)
-	var sensitivity := HSlider.new()
-	sensitivity.min_value = 0.3
-	sensitivity.max_value = 2.0
-	sensitivity.step = 0.05
-	sensitivity.value = steering_sensitivity
-	sensitivity.value_changed.connect(set_steering_sensitivity)
-	column.add_child(sensitivity)
-	mobile_slider(column, "ORBIT CAMERA SENSITIVITY", 0.25, 3.0, camera_sensitivity, func(v: float): camera_sensitivity = v; save_settings())
-	if OS.has_feature("mobile"):
-		mobile_slider(column, "JOYSTICK DEADZONE", 0.0, 0.45, mobile_deadzone, func(v: float): mobile_deadzone = v; update_mobile_settings())
-		mobile_slider(column, "JOYSTICK TRAVEL", 0.5, 1.5, mobile_displacement, func(v: float): mobile_displacement = v; update_mobile_settings())
-		mobile_slider(column, "MOBILE CONTROL SIZE", 0.7, 1.3, mobile_scale, func(v: float): mobile_scale = v; update_mobile_settings())
-		mobile_slider(column, "MOBILE CONTROL OPACITY", 0.25, 1.0, mobile_opacity, func(v: float): mobile_opacity = v; update_mobile_settings())
-	var volume_label := Label.new()
-	volume_label.text = "AUDIO VOLUME"
-	column.add_child(volume_label)
-	var volume := HSlider.new()
-	volume.min_value = 0.0
-	volume.max_value = 1.0
-	volume.step = 0.025
-	volume.value = audio_volume
-	volume.value_changed.connect(set_audio_volume)
-	column.add_child(volume)
-	var fps := OptionButton.new()
-	for label in ["FRAME LIMIT: 30 FPS", "FRAME LIMIT: 60 FPS", "FRAME LIMIT: UNLIMITED"]: fps.add_item(label)
-	fps.select(0 if frame_limit == 30 else (1 if frame_limit == 60 else 2))
-	fps.item_selected.connect(set_frame_limit)
-	column.add_child(fps)
-	status_label = Label.new()
-	status_label.text = "W/S DRIVE   A/D STEER   SPACE BRAKE\nR REPAIR   C CAMERA   H LIGHTS   I INSPECT   ESC PAUSE"
-	column.add_child(status_label)
-	hud = Label.new()
-	hud.position = Vector2(24, 18)
-	hud.add_theme_font_size_override("font_size", 20)
+	menu.build(self)
+	hud = DrivingHUD.new()
 	hud.visible = false
 	layer.add_child(hud)
 	inspection_label = Label.new()
@@ -518,6 +416,19 @@ func build_ui() -> void:
 	button(pause_column, "RESET & REPAIR", reset_local_car)
 	button(pause_column, "SWITCH CAMERA", toggle_camera)
 	button(pause_column, "HEADLIGHTS", toggle_headlights)
+	var pause_settings := VBoxContainer.new()
+	pause_settings.visible = false
+	pause_settings.add_theme_constant_override("separation", 8)
+	button(pause_column, "SETTINGS", func(): pause_settings.visible = not pause_settings.visible)
+	pause_column.add_child(pause_settings)
+	pause_settings.custom_minimum_size.x = 300
+	var pause_quality := OptionButton.new()
+	for label in ["QUALITY: LOW", "QUALITY: MEDIUM", "QUALITY: HIGH", "QUALITY: ULTRA"]: pause_quality.add_item(label)
+	pause_quality.select(physics_quality)
+	pause_quality.item_selected.connect(set_quality)
+	pause_settings.add_child(pause_quality)
+	mobile_slider(pause_settings, "AUDIO VOLUME", 0.0, 1.0, audio_volume, set_audio_volume)
+	mobile_slider(pause_settings, "STEERING SENSITIVITY", 0.3, 2.0, steering_sensitivity, set_steering_sensitivity)
 	button(pause_column, "LEAVE SESSION", leave_game)
 
 func build_audio() -> void:
@@ -939,6 +850,5 @@ func _process(delta: float) -> void:
 		var up := Vector3.FORWARD if absf(direction.dot(Vector3.UP)) > 0.98 else Vector3.UP
 		camera.look_at(look_target, up)
 	var gear: int = cars[local_id].gear
-	var gear_label := "R" if gear < 0 else str(gear)
-	hud.text = "%03d km/h    %04d RPM    GEAR %s\nDAMAGE %d%%   %s  ·  %d PLAYER(S)" % [int(cars[local_id].speed * 3.6), int(cars[local_id].rpm), gear_label, int(cars[local_id].damage * 100), mode.to_upper(), cars.size()]
+	hud.update_values(cars[local_id].speed, cars[local_id].rpm, gear, cars[local_id].damage, headlights_on, cars.size(), mode)
 	fill_audio(delta)

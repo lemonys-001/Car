@@ -24,6 +24,27 @@ func run_test() -> void:
 	root.add_child(scene)
 	await process_frame
 	await capture("01-main-menu")
+	check(scene.menu.current_page == "PLAY", "redesigned main navigation opens")
+	check(is_instance_valid(scene.menu.preview.model), "live showcase loads the actual sedan")
+	scene.menu.show_page("GARAGE")
+	await process_frame
+	check(scene.menu.pages.GARAGE.visible, "garage is displayed")
+	if is_instance_valid(scene.menu.preview.model):
+		var preview_before: float = scene.menu.preview.model.rotation.y
+		var press := InputEventMouseButton.new()
+		press.button_index = MOUSE_BUTTON_LEFT
+		press.pressed = true
+		scene.menu.preview.handle_input(press)
+		var move := InputEventMouseMotion.new()
+		move.relative = Vector2(70, 0)
+		scene.menu.preview.handle_input(move)
+		press = InputEventMouseButton.new()
+		press.button_index = MOUSE_BUTTON_LEFT
+		press.pressed = false
+		scene.menu.preview.handle_input(press)
+		check(absf(scene.menu.preview.model.rotation.y - preview_before) > 0.4, "drag rotates the actual showcase vehicle")
+	await capture("00-garage")
+	scene.menu.show_page("PLAY")
 	if not scene.has_method("start_solo"):
 		push_error("GRAPHICS TEST: main script did not load")
 		quit(1)
