@@ -170,7 +170,13 @@ func _process(delta: float) -> void:
 		# Steering angles are positive for driver-right. Godot +Y yaw
 		# turns local +Z toward +X (driver-left), so the visual yaw is negated.
 		var yaw := -(steering_angles.x if i == 2 else steering_angles.y) if i >= 2 else 0.0
-		wheel_instances[i].global_transform = Transform3D(orientation * Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, wheel_angle), points[8 + i])
+		# The source wheel centres and solver masses have different rest
+		# dimensions. Keep the imported tyre centred in its arch while carrying
+		# through the individual suspension mass's movement.
+		var half_width := 0.68 if variant == 1 else (0.84 if variant == 2 else 0.72)
+		var half_length := 1.35 if variant == 1 else (1.65 if variant == 2 else 1.45)
+		var offset := Vector3((0.714 - half_width - 0.18) * (1.0 if i % 2 else -1.0), -0.077, (1.253 - half_length) * (1.0 if i >= 2 else -1.0))
+		wheel_instances[i].global_transform = Transform3D(orientation * Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, wheel_angle), points[8 + i] + orientation * offset)
 	for i in 2:
 		beams[i].global_position = origin + orientation * Vector3(-0.65 if i == 0 else 0.65, 0.70, 1.95)
 		brake_lights[i].global_position = origin + orientation * Vector3(-0.65 if i == 0 else 0.65, 0.70, -2.05)

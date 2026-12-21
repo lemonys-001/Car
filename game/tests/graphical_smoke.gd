@@ -46,7 +46,8 @@ func run_test() -> void:
 	var initial_body_origin: Vector3 = car.view.mesh_instance.global_position
 	car.view._process(0.0)
 	for i in 4:
-		check(car.view.wheel_instances[i].global_position.distance_to(car.view.points[8 + i]) < 0.01, "wheel pivot follows simulated wheel")
+		var wheel_offset: Vector3 = car.view.wheel_instances[i].global_position - car.view.points[8 + i]
+		check(wheel_offset.length() > 0.15 and wheel_offset.length() < 0.6, "wheel aligns to source arch with calibrated solver offset")
 	await capture("02-driving-hud")
 	# Capture actual scene from front and rear, without replacing the orbit mode.
 	scene.set_process(false)
