@@ -10,12 +10,20 @@ func check(condition: bool, message: String) -> void:
 		push_error("GRAPHICS TEST: " + message)
 		failures += 1
 
+func capture(name: String) -> void:
+	var directory := OS.get_environment("FLEXDRIVE_SHOTS_DIR")
+	if directory.is_empty(): return
+	await RenderingServer.frame_post_draw
+	var image: Image = root.get_texture().get_image()
+	check(not image.is_empty() and image.save_png(directory.path_join(name + ".png")) == OK, "saved " + name + " screenshot")
+
 func run_test() -> void:
 	check(DisplayServer.get_name() != "headless", "a real display server is required")
 	check(ClassDB.class_exists("FlexVehicle"), "native extension loaded")
 	var scene = load("res://main.tscn").instantiate()
 	root.add_child(scene)
 	await process_frame
+	await capture("01-main-menu")
 	if not scene.has_method("start_solo"):
 		push_error("GRAPHICS TEST: main script did not load")
 		quit(1)
@@ -36,6 +44,21 @@ func run_test() -> void:
 	for wheel in car.view.wheel_instances:
 		check(wheel.get_child_count() > 0, "each wheel contains imported model geometry")
 	var initial_body_origin: Vector3 = car.view.mesh_instance.global_position
+	for i in 4:
+		check(car.view.wheel_instances[i].global_position.distance_to(car.view.points[8 + i]) < 0.01, "wheel pivot follows simulated wheel")
+	await capture("02-driving-hud")
+	# Capture actual scene from front and rear, without replacing the orbit mode.
+	scene.set_process(false)
+	var center: Vector3 = car.view.center() + Vector3.UP * 0.6
+	var front: Vector3 = car.view.forward()
+	var right := Vector3(front.z, 0, -front.x).normalized()
+	scene.camera.position = center + front * 6.5 + right * 4.0 + Vector3.UP * 2.2
+	scene.camera.look_at(center)
+	await capture("03-front-three-quarter")
+	scene.camera.position = center - front * 7.0 - right * 3.0 + Vector3.UP * 2.0
+	scene.camera.look_at(center)
+	await capture("04-rear-three-quarter")
+	scene.set_process(true)
 	var initial_positions: PackedVector3Array = car.sim.positions().duplicate()
 	var initial_span: float = initial_positions[0].distance_to(initial_positions[7])
 	var initial_wheel_angle: float = car.view.wheel_angle
@@ -54,6 +77,7 @@ func run_test() -> void:
 	check(car.sim.damage() > 0.001, "wall crash produced damage")
 	check(wheel_rotated, "wheel rotation follows driving")
 	check(max_gap_change > 0.01, "wheel suspension moves relative to the chassis")
+	await capture("05-crash-site")
 	scene.toggle_inspection()
 	check(scene.inspecting and scene.inspection_label.visible, "damage inspection opens")
 	await process_frame

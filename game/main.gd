@@ -131,6 +131,7 @@ func save_mobile_layout(value: Dictionary) -> void:
 func toggle_mobile_layout() -> void:
 	if not is_instance_valid(mobile_controls) or not mobile_controls.active: return
 	mobile_controls.set_editing(not mobile_controls.editing)
+	if is_instance_valid(orbit_input): orbit_input.set_enabled(camera_mode == 3 and not mobile_controls.editing)
 	if not mobile_controls.editing: save_mobile_layout(mobile_controls.layout)
 
 func mobile_slider(column: VBoxContainer, title: String, lo: float, hi: float, value: float, callback: Callable) -> void:

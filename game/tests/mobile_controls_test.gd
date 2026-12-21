@@ -132,6 +132,51 @@ func run_tests() -> void:
 	touch(61, steering, false)
 	overlay.set_editing(false)
 	check(overlay.owners.is_empty(), "layout exit clears ownership")
+	# Orbit is a separate mode and responds to mouse as well as dedicated
+	# touch gestures while the driving overlay remains active.
+	scene.toggle_camera() # cockpit
+	scene.toggle_camera() # hood
+	scene.toggle_camera() # orbit
+	check(scene.camera_mode == 3 and scene.orbit_input.enabled, "dedicated orbit camera mode")
+	var yaw_before: float = scene.orbit_yaw
+	var mouse_button := InputEventMouseButton.new()
+	mouse_button.button_index = MOUSE_BUTTON_RIGHT
+	mouse_button.pressed = true
+	root.push_input(mouse_button, true)
+	var motion := InputEventMouseMotion.new()
+	motion.relative = Vector2(40, -10)
+	root.push_input(motion, true)
+	mouse_button = InputEventMouseButton.new()
+	mouse_button.button_index = MOUSE_BUTTON_RIGHT
+	mouse_button.pressed = false
+	root.push_input(mouse_button, true)
+	check(absf(scene.orbit_yaw - yaw_before) > 0.1, "right mouse drag rotates orbit")
+	var distance_before: float = scene.orbit_distance
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel.pressed = true
+	root.push_input(wheel, true)
+	check(scene.orbit_distance < distance_before, "mouse wheel zooms orbit")
+	var area: Rect2 = scene.orbit_input.camera_area()
+	var a := area.position + area.size * Vector2(0.35, 0.5)
+	var b := area.position + area.size * Vector2(0.65, 0.5)
+	yaw_before = scene.orbit_yaw
+	touch(81, a, true)
+	drag(81, a + Vector2(25, 0))
+	check(absf(scene.orbit_yaw - yaw_before) > 0.05, "one-finger camera drag orbits")
+	touch(82, b, true)
+	drag(82, b + Vector2(10, 0)) # initialize pinch distance
+	distance_before = scene.orbit_distance
+	drag(82, b + Vector2(50, 0))
+	check(scene.orbit_distance < distance_before, "two-finger pinch zooms")
+	check(overlay.values() == Vector3.ZERO, "camera gestures do not drive")
+	touch(81, a, false)
+	touch(82, b, false)
+	touch(83, gas, true)
+	check(overlay.values().y == 1.0 and scene.orbit_input.fingers.is_empty(), "driving touch is not captured by camera")
+	touch(83, gas, false)
+	scene.toggle_camera()
+	check(scene.camera_mode == 0 and not scene.orbit_input.enabled, "orbit exits to chase")
 	# Menu transitions cannot leave an active or stuck touch.
 	touch(71, gas, true)
 	scene.leave_game()
