@@ -6,8 +6,8 @@ using namespace flexdrive;
 
 int main() {
     VehiclePhysics v;
-    assert(v.nodes().size() == 12);
-    assert(v.beam_count() == 40 && v.broken_beams() == 0);
+    assert(v.nodes().size() == 20);
+    assert(v.beam_count() == 72 && v.broken_beams() == 0);
     assert(v.gear() == 1 && v.rpm() == 900);
     v.reset({20, 0, -30});
     double start = v.nodes()[0].position.z;
@@ -234,6 +234,31 @@ int main() {
             for(int i=0;i<4;++i) assert(length(n[i].position-n[8+i].position)<0.90);
         }
         assert(lowest_up>0.65);
+    }
+    // The front and rear tips are real, independently simulated nodes. A
+    // wall impact must crush the struck end more than the opposite end.
+    for (int direction: {-1,1}) {
+        VehiclePhysics impact;
+        impact.reset(direction>0 ? Vec3{0,0,20.5} : Vec3{0,0,28.5});
+        for(int i=0;i<120;++i) impact.advance(1.0/60.0);
+        double mass=0;
+        for(const auto &node:impact.nodes()) mass+=node.mass;
+        impact.apply_impulse({0,0,mass*16.0*direction});
+        for(int i=0;i<180;++i) impact.advance(1.0/60.0);
+        const auto &n=impact.nodes();
+        const double initial_length=std::sqrt(0.57*0.57+0.12*0.12+0.1008*0.1008);
+        double rear=0, front=0;
+        for(int j=0;j<4;++j) {
+            const int frame=4*(j/2)+(j%2);
+            rear+=std::abs(length(n[12+j].position-n[frame].position)-initial_length);
+            front+=std::abs(length(n[16+j].position-n[frame+2].position)-initial_length);
+        }
+        std::cout << "Impact direction " << direction << " front/rear tip change " << front << "/" << rear << '\n';
+        assert((direction>0 ? front : rear)>0.25);
+        assert((direction>0 ? front : rear)>3*(direction>0 ? rear : front));
+        assert(impact.damage()>0.01);
+        impact.reset({0,0,-8});
+        assert(impact.damage()==0 && impact.broken_beams()==0);
     }
     // Extended deterministic stability sweep across both surfaces and all vehicles.
     for (int map=0; map<2; ++map) for (int kind=0; kind<3; ++kind) {

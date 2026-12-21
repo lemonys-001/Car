@@ -127,8 +127,8 @@ class VehiclePhysics {
         static const std::vector<flexdrive::Plane> bounds={{{0,1,0},0,0.02,0.08},{{1,0,0},-78,0.05,0.4},{{-1,0,0},-78,0.05,0.4},{{0,0,1},-78,0.05,0.4},{{0,0,-1},-78,0.05,0.4}};
         // The stiffer space frame needs smaller integration steps than the
         // contact/traction tick, even on the lowest quality setting.
-        Vec3 previous[12];
-        for (int i=0;i<12;++i) previous[i]=body.nodes[i].position;
+        Vec3 previous[20];
+        for (int i=0;i<20;++i) previous[i]=body.nodes[i].position;
         body.step(h,bounds,{0,-9.81,0},std::min(h, 1.0/1000.0));
         // Resolve against the off-road height field using its analytic normal.
         if (map == 1) for (auto &n : body.nodes) {
@@ -143,7 +143,7 @@ class VehiclePhysics {
         }
         // A 10 m ramp rises 2 m toward +Z; resolve against its finite inclined plane.
         const Vec3 ramp_normal{0, 0.9805806756909202, -0.19611613513818404};
-        for (int i=0;i<12;++i) {
+        for (int i=0;i<20;++i) {
             auto &n=body.nodes[i];
             if (map != 0 || n.position.x < -10 || n.position.x > -2 || n.position.z < -20 || n.position.z > -10) continue;
             double height = (n.position.z + 20) * 0.2;
@@ -163,7 +163,7 @@ class VehiclePhysics {
         // Flat landing at the ramp crest: a one-sided top with the same
         // previous-position guard as the ramp, so approaching its side from
         // below cannot teleport a vehicle onto the platform.
-        if (map == 0) for (int i=0;i<12;++i) {
+        if (map == 0) for (int i=0;i<20;++i) {
             auto &n=body.nodes[i];
             if (n.position.x < -10 || n.position.x > -2 || n.position.z <= -10 || n.position.z > -3) continue;
             const double penetration=2.0+n.radius-n.position.y;
@@ -219,6 +219,26 @@ public:
             body.add_beam(i,8+i,22000,900,0.7,2.5);
             body.add_beam(4+i,8+i,10000,350,0.7,2.5);
             body.add_beam(i^1,8+i,7000,250,0.7,2.5);
+        }
+        // Independent front/rear crush-zone masses. They collide with the same
+        // real geometry and yield before the passenger frame. The first 12
+        // indices remain the chassis and suspension used by driving code.
+        for (int end=0;end<2;++end) for (int layer=0;layer<2;++layer) for (int side=0;side<2;++side) {
+            const int frame=4*layer+2*end+side;
+            const Vec3 anchor=body.nodes[frame].position;
+            const auto tip=body.add_node({origin.x+(side ? 0.86 : -0.86)*half_width,
+                                          anchor.y+0.12,
+                                          origin.z+(end ? 1 : -1)*(half_length+0.57)},12.0,0.08);
+            body.add_beam(frame,tip,85000,1200,0.045,0.65);
+            body.add_beam(frame^1,tip,50000,800,0.06,0.75);
+            body.add_beam(frame^4,tip,50000,800,0.06,0.75);
+        }
+        for (int end=0;end<2;++end) {
+            const int base=12+4*end;
+            body.add_beam(base,base+1,80000,1000,0.08,0.8);
+            body.add_beam(base+2,base+3,80000,1000,0.08,0.8);
+            body.add_beam(base,base+2,80000,1000,0.08,0.8);
+            body.add_beam(base+1,base+3,80000,1000,0.08,0.8);
         }
     }
     // Ackermann geometry: the inside wheel turns farther than the outside.

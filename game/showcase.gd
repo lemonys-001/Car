@@ -54,7 +54,7 @@ func _ready() -> void:
 	camera.current = true
 	camera.fov = 33.0
 	preview_root.add_child(camera)
-	camera.position = Vector3(7.8, 3.25, 9.2)
+	camera.position = Vector3(5.3, 2.65, 6.2)
 	camera.look_at(Vector3(0, 0.75, 0), Vector3.UP)
 	if DisplayServer.get_name() != "headless":
 		var resource: PackedScene = load("res://assets/sedan.glb")

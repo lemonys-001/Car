@@ -1,7 +1,7 @@
 extends Node3D
 
 # Original detailed sedan surfaces are flattened once. After structural damage,
-# their vertices and normals are mapped to the eight simulated frame nodes.
+# their vertices and normals are mapped to the simulated frame and crush nodes.
 # Four split source wheels follow the independent soft-body wheel nodes.
 static var prepared_parts: Array = []
 var draw_enabled := DisplayServer.get_name() != "headless"
@@ -155,9 +155,16 @@ func update_deformation(orientation: Basis, origin: Vector3, force := false) -> 
 	for i in 8:
 		var rest := Vector3(half_width if i % 2 else -half_width, 0.72 + 0.65 * (i >> 2), half_length if (i % 4) >= 2 else -half_length)
 		offsets.append(inverse * (points[i] - origin) - rest)
-	var max_change := 1.0 if previous_offsets.size() != 8 else 0.0
-	if previous_offsets.size() == 8:
-		for i in 8: max_change = maxf(max_change, offsets[i].distance_to(previous_offsets[i]))
+	# Solver tip ordering: rear then front, each bottom/top and left/right.
+	for i in 8:
+		var end := i >> 2
+		var layer := (i % 4) >> 1
+		var side := i % 2
+		var rest := Vector3((0.86 * half_width) if side else (-0.86 * half_width), 0.84 + 0.65 * layer, (half_length + 0.57) if end else (-half_length - 0.57))
+		offsets.append(inverse * (points[12 + i] - origin) - rest)
+	var max_change := 1.0 if previous_offsets.size() != 16 else 0.0
+	if previous_offsets.size() == 16:
+		for i in 16: max_change = maxf(max_change, offsets[i].distance_to(previous_offsets[i]))
 	if not force and max_change < 0.001: return
 	for part in deform_parts:
 		var arrays: Array = deformer.deform_surface(part.source.arrays, offsets)
@@ -183,19 +190,19 @@ func set_variant(kind: int) -> void:
 	variant = kind
 
 func set_state(p: PackedVector3Array, immediate := false, v := PackedVector3Array()) -> void:
-	if p.size() != 12: return
+	if p.size() != 20: return
 	target = p
 	velocity = v
 	state_age = 0.0
-	if points.size() != 12 or immediate: points = p.duplicate()
+	if points.size() != 20 or immediate: points = p.duplicate()
 
 func _process(delta: float) -> void:
-	if points.size() != 12 or target.size() != 12: return
+	if points.size() != 20 or target.size() != 20: return
 	var blend := minf(delta * 15.0, 1.0)
 	state_age = minf(state_age + delta, 0.1)
-	for i in 12:
+	for i in 20:
 		var predicted: Vector3 = target[i]
-		if velocity.size() == 12: predicted += velocity[i] * state_age
+		if velocity.size() == 20: predicted += velocity[i] * state_age
 		points[i] = points[i].lerp(predicted, blend)
 	if not draw_enabled: return
 	var f := forward()
@@ -208,7 +215,7 @@ func _process(delta: float) -> void:
 	if deform_clock >= 0.15 or (deformation_active and structural_damage <= 0.000001):
 		deform_clock = 0.0
 		update_deformation(orientation, origin)
-	if velocity.size() == 12:
+	if velocity.size() == 20:
 		var wheel_speed := 0.0
 		for i in 4: wheel_speed += velocity[8 + i].dot(f) * 0.25
 		wheel_angle = fposmod(wheel_angle + wheel_speed * delta / 0.31, TAU)
@@ -229,16 +236,16 @@ func _process(delta: float) -> void:
 		if beams[i].visible: beams[i].look_at(beams[i].global_position + f, up)
 
 func cockpit_position() -> Vector3:
-	if points.size() != 12: return Vector3.ZERO
+	if points.size() != 20: return Vector3.ZERO
 	var right: Vector3 = (points[1] + points[3] - points[0] - points[2]).normalized()
 	var up: Vector3 = forward().cross(right).normalized()
 	return center() + right * 0.35 + up * 0.36 + forward() * 0.16
 
 func center() -> Vector3:
-	if points.size() != 12: return Vector3.ZERO
+	if points.size() != 20: return Vector3.ZERO
 	return (points[0] + points[1] + points[2] + points[3]) / 4.0
 
 func forward() -> Vector3:
-	if points.size() != 12: return Vector3.FORWARD
+	if points.size() != 20: return Vector3.FORWARD
 	var f: Vector3 = (points[2] + points[3] - points[0] - points[1]).normalized()
 	return f if f.length_squared() > 0.01 else Vector3.FORWARD
