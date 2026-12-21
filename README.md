@@ -16,7 +16,7 @@ godot --path game
 
 Use `platform=windows` on Windows (MSVC or MinGW), or `platform=android arch=arm64` with the Android SDK/NDK and `ANDROID_HOME` configured. Build both `target=template_debug` and `target=template_release` as needed by the editor and export. Android and Windows export presets are included. Godot needs its matching export templates, and Android export additionally requires a configured Java 17 and Android SDK. The GitHub Actions workflow `.github/workflows/native-builds.yml` describes the build and export steps; it has not been run in this environment.
 
-Controls: **W/S** accelerate/reverse, **A/D** steer, **Space** brake, **R** reset/repair, **Esc** leave. The game also reads a connected gamepad, and offers touch controls and reset on Android. The quality menu changes both physics rate and shadows.
+Controls: **W/S** accelerate/reverse, **A/D** steer, **Space** brake, **R** reset/repair, **I** damage inspection (arrow keys orbit), **Esc** pause. The game also reads a connected gamepad, and offers touch controls and reset on Android. The quality menu changes both physics rate and shadows.
 
 ## LAN
 
@@ -27,3 +27,7 @@ Host with **HOST LAN**. Other players on the same network use **DISCOVER LAN** t
 `make test` exercises the C++ spring solver and vehicle dynamics, including acceleration, braking, steering, reverse, crash damage, repair, selectable vehicles and ramp contact. After building the debug extension and importing the project, `godot --headless --path game --script res://tests/smoke.gd` checks the simulation and scene startup. The Linux native extension compiled in the development sandbox; the scene and smoke test require a Godot executable. No Windows or Android builds or physical-device tests have been completed here.
 
 Not yet implemented: map selection, drivetrain/transmission, cockpit/free cameras, detailed models, sound, detachable panels, complete settings, installer, input prediction/rollback, reconnect, and production-quality collision/traction. Vehicle-to-vehicle contacts are simplified node spheres. Network data and controls have not been validated against hostile peers. Physics, visual quality, performance, multiplayer behavior and exported packages require further testing and tuning; do not treat this as a completed release.
+
+## Sedan source art
+
+A CC-BY sedan source model and its attribution are in `art/sedan/`. It is not yet integrated, deformable, or shown in-game. The existing vehicle remains a prototype.

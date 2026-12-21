@@ -7,6 +7,7 @@ using namespace flexdrive;
 int main() {
     VehiclePhysics v;
     assert(v.nodes().size() == 12);
+    assert(v.beam_count() == 40 && v.broken_beams() == 0);
     assert(v.gear() == 1 && v.rpm() == 900);
     v.reset({20, 0, -30});
     double start = v.nodes()[0].position.z;
@@ -130,7 +131,7 @@ int main() {
     for (int i=0;i<180;++i) persistent.advance(1.0/60);
     assert(persistent.damage() >= impact_damage - 1e-10);
     persistent.reset({0,0,-8});
-    assert(persistent.damage() == 0);
+    assert(persistent.damage() == 0 && persistent.broken_beams() == 0);
     // Extended deterministic stability sweep across both surfaces and all vehicles.
     for (int map=0; map<2; ++map) for (int kind=0; kind<3; ++kind) {
         v.set_map(map); v.set_variant(kind); v.set_quality(2);
