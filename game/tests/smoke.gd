@@ -121,6 +121,13 @@ func run_tests() -> void:
 	check(scene.menu.pages.MULTIPLAYER.visible and scene.address != null, "multiplayer page contains LAN controls")
 	scene.menu.show_page("SETTINGS")
 	check(scene.menu.pages.SETTINGS.visible, "settings page opens")
+	var lighting: OptionButton = scene.menu.pages.SETTINGS.find_child("LightingPreset", true, false)
+	check(lighting != null, "lighting selector exists")
+	if lighting != null:
+		lighting.item_selected.emit(1)
+		check(scene.lighting_preset == 1, "overcast lighting selected")
+		lighting.item_selected.emit(0)
+		check(scene.lighting_preset == 0, "clear lighting selected")
 	scene.menu.show_page("PLAY")
 	scene.start_solo()
 	await process_frame

@@ -159,6 +159,13 @@ func build(owner_game: Node) -> void:
 	quality.select(game.physics_quality)
 	quality.item_selected.connect(game.set_quality)
 	settings.add_child(quality)
+	var lighting := OptionButton.new()
+	lighting.name = "LightingPreset"
+	lighting.add_item("LIGHTING: CLEAR DAY")
+	lighting.add_item("LIGHTING: OVERCAST")
+	lighting.select(game.lighting_preset)
+	lighting.item_selected.connect(game.apply_lighting)
+	settings.add_child(lighting)
 	game.mobile_slider(settings, "STEERING SENSITIVITY", 0.3, 2.0, game.steering_sensitivity, game.set_steering_sensitivity)
 	game.mobile_slider(settings, "ORBIT CAMERA SENSITIVITY", 0.25, 3.0, game.camera_sensitivity, func(v: float): game.camera_sensitivity = v; game.save_settings())
 	if OS.has_feature("mobile"):

@@ -54,6 +54,9 @@ var map_root: Node3D
 var map_select: OptionButton
 var vehicle_kinds := {}
 var sun: DirectionalLight3D
+var world_environment: WorldEnvironment
+var sky_material: ProceduralSkyMaterial
+var lighting_preset := 0
 var last_input := {}
 var local_controls := Vector3.ZERO # steer, throttle, brake
 var touch_controls := {"left": false, "right": false, "forward": false, "reverse": false, "brake": false}
@@ -88,6 +91,7 @@ func _exit_tree() -> void:
 func load_settings() -> void:
 	var config := ConfigFile.new()
 	if config.load("user://settings.cfg") == OK:
+		lighting_preset = clampi(int(config.get_value("game", "lighting", 0)), 0, 1)
 		physics_quality = clampi(int(config.get_value("game", "quality", 2)), 0, 3)
 		camera_sensitivity = clampf(float(config.get_value("game", "camera_sensitivity", 1.0)), 0.25, 3.0)
 		steering_sensitivity = clampf(float(config.get_value("game", "steering", 1.0)), 0.3, 2.0)
@@ -105,6 +109,7 @@ func load_settings() -> void:
 func save_settings() -> void:
 	var config := ConfigFile.new()
 	config.set_value("game", "quality", physics_quality)
+	config.set_value("game", "lighting", lighting_preset)
 	config.set_value("game", "steering", steering_sensitivity)
 	config.set_value("game", "camera_sensitivity", camera_sensitivity)
 	config.set_value("mobile", "deadzone", mobile_deadzone)
@@ -195,15 +200,18 @@ func build_world() -> void:
 	sun.rotation_degrees = Vector3(-55, -35, 0)
 	sun.shadow_enabled = physics_quality >= 2
 	add_child(sun)
-	var environment := WorldEnvironment.new()
+	world_environment = WorldEnvironment.new()
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.55, 0.72, 0.83)
+	var sky := Sky.new()
+	sky_material = ProceduralSkyMaterial.new()
+	sky.sky_material = sky_material
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.72, 0.78, 0.85)
-	env.ambient_light_energy = 0.8
-	environment.environment = env
-	add_child(environment)
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	world_environment.environment = env
+	add_child(world_environment)
+	apply_lighting(lighting_preset)
 	rebuild_map(0)
 	camera = Camera3D.new()
 	camera.current = true
@@ -211,6 +219,35 @@ func build_world() -> void:
 	camera.position = Vector3(0, 7, -12)
 	add_child(camera)
 	camera.look_at(Vector3.ZERO)
+
+func apply_lighting(index: int) -> void:
+	lighting_preset = clampi(index, 0, 1)
+	if not is_instance_valid(world_environment) or sky_material == null: return
+	var env := world_environment.environment
+	if lighting_preset == 0:
+		sky_material.sky_top_color = Color(0.15, 0.32, 0.57)
+		sky_material.sky_horizon_color = Color(0.67, 0.78, 0.85)
+		sky_material.ground_bottom_color = Color(0.17, 0.20, 0.19)
+		sky_material.ground_horizon_color = Color(0.53, 0.62, 0.65)
+		env.ambient_light_color = Color(0.72, 0.79, 0.88)
+		env.ambient_light_energy = 0.75
+		env.fog_light_color = Color(0.67, 0.76, 0.82)
+		env.fog_density = 0.0025
+		sun.light_color = Color(1.0, 0.94, 0.82)
+		sun.light_energy = 1.15
+	else:
+		sky_material.sky_top_color = Color(0.30, 0.36, 0.43)
+		sky_material.sky_horizon_color = Color(0.67, 0.70, 0.72)
+		sky_material.ground_bottom_color = Color(0.20, 0.21, 0.21)
+		sky_material.ground_horizon_color = Color(0.55, 0.57, 0.57)
+		env.ambient_light_color = Color(0.73, 0.76, 0.79)
+		env.ambient_light_energy = 0.9
+		env.fog_light_color = Color(0.63, 0.68, 0.72)
+		env.fog_density = 0.004
+		sun.light_color = Color(0.82, 0.88, 0.95)
+		sun.light_energy = 0.65
+	env.fog_enabled = physics_quality >= 1
+	save_settings()
 
 func terrain_height(x: float, z: float) -> float:
 	return 0.6 + 0.45 * sin(x * 0.12) * cos(z * 0.13)
@@ -467,6 +504,7 @@ func fill_audio(_delta: float) -> void:
 func set_quality(level: int) -> void:
 	physics_quality = clampi(level, 0, 3)
 	sun.shadow_enabled = physics_quality >= 2
+	if is_instance_valid(world_environment): world_environment.environment.fog_enabled = physics_quality >= 1
 	save_settings()
 	for car in cars.values():
 		if car.sim != null:
