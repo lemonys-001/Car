@@ -20,6 +20,7 @@ var variant := -1
 var steering := 0.0
 var headlights := false
 var braking := false
+var front_lamp_failed := false
 var beams: Array[SpotLight3D] = []
 var brake_lights: Array[OmniLight3D] = []
 var last_offsets := PackedVector3Array()
@@ -161,8 +162,18 @@ func make_body_material(source: Material) -> ShaderMaterial:
 func set_lamps(head: bool, brake: bool) -> void:
 	headlights = head
 	braking = brake
-	for mat in front_lamp_materials: mat.set_shader_parameter("emission_strength", 1.8 if head else 0.0)
-	for light in beams: light.visible = head
+	# A sufficiently crushed front structure disables the two front lamps.
+	# This uses measured node separation, not a random or pre-baked event.
+	front_lamp_failed = false
+	if points.size() == 20:
+		var separation := 0.0
+		for layer in 2:
+			for side in 2:
+				separation += points[2 + 4 * layer + side].distance_to(points[16 + 2 * layer + side])
+		front_lamp_failed = separation / 4.0 < 0.49
+	var lit := head and not front_lamp_failed
+	for mat in front_lamp_materials: mat.set_shader_parameter("emission_strength", 1.8 if lit else 0.0)
+	for light in beams: light.visible = lit
 	for light in brake_lights: light.light_energy = 0.7 if brake else 0.0
 
 func set_cockpit(_enabled: bool) -> void:
@@ -208,7 +219,7 @@ func _process(delta: float) -> void:
 	if velocity.size() == 20:
 		var wheel_speed := 0.0
 		for i in 4: wheel_speed += velocity[8 + i].dot(f) * 0.25
-		wheel_angle = fposmod(wheel_angle + wheel_speed * delta / 0.36, TAU)
+		wheel_angle = fposmod(wheel_angle + wheel_speed * delta / 0.31, TAU)
 	for i in 4:
 		var yaw := steering * 0.55 if i >= 2 else 0.0
 		wheel_instances[i].global_transform = Transform3D(orientation * Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, wheel_angle), points[8 + i])

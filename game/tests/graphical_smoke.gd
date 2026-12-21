@@ -65,6 +65,7 @@ func run_test() -> void:
 	var initial_gap: float = car.sim.positions()[0].y - car.sim.positions()[8].y
 	var max_gap_change := 0.0
 	var wheel_rotated := false
+	scene.toggle_headlights()
 	scene.touch_controls.forward = true
 	await create_timer(1.0).timeout
 	await capture("02-driving")
@@ -90,6 +91,7 @@ func run_test() -> void:
 	await process_frame
 	scene._process(1.0)
 	check("FAILED BEAMS" in scene.inspection_label.text, "damage inspector reports beam state")
+	check(car.view.front_lamp_failed and not car.view.beams[0].visible, "front crush disables damaged headlights")
 	await capture("04-inspection")
 	var damage_after_impact: float = car.sim.damage()
 	await create_timer(0.3).timeout
@@ -113,7 +115,8 @@ func run_test() -> void:
 	print("Maximum frame span change after impact: ", max_span_change)
 	check(max_span_change > 0.0003, "impact changes the simulated frame geometry")
 	scene.reset_local_car()
-	await process_frame
+	await create_timer(0.15).timeout
+	check(not car.view.front_lamp_failed and car.view.beams[0].visible, "repair restores headlights")
 	check(car.sim.damage() == 0.0 and car.sim.broken_beams() == 0, "repair restores beam state")
 	var repaired_span: float = car.sim.positions()[0].distance_to(car.sim.positions()[7])
 	check(absf(repaired_span - initial_span) < 0.08, "repair restores frame geometry")

@@ -46,7 +46,7 @@ class VehiclePhysics {
             // Suspension strut and locating arms: equal and opposite forces
             // act on each wheel and its frame mount, with separate vertical
             // compliance and lateral/longitudinal locating stiffness.
-            const Vec3 desired=right*(i%2 ? 0.18 : -0.18)-chassis_up*0.34;
+            const Vec3 desired=right*(i%2 ? -0.006 : 0.006)-chassis_up*0.41 + forward*(i>=2 ? -0.20 : 0.20);
             const Vec3 error=(wheel.position-mount.position)-desired;
             const Vec3 relative=wheel.velocity-mount.velocity;
             const Vec3 suspension_force =
@@ -148,8 +148,9 @@ public:
         for(int a=0;a<8;++a) for(int b=a+1;b<8;++b)
             body.add_beam(a,b,stiffness,2600,0.07,0.85);
         for(int i=0;i<4;++i) {
-            auto p=body.nodes[i].position; p.x+=(i%2?0.18:-0.18); p.y=origin.y+0.38;
-            body.add_node(p,variant == 2 ? 45 : 35,0.36);
+            auto p=body.nodes[i].position;
+            p.x+=(i%2?-0.006:0.006); p.z+=(i>=2?-0.20:0.20); p.y=origin.y+0.31;
+            body.add_node(p,variant == 2 ? 45 : 35,0.31);
             body.add_beam(i,8+i,22000,900,0.7,2.5);
             body.add_beam(4+i,8+i,10000,350,0.7,2.5);
             body.add_beam(i^1,8+i,7000,250,0.7,2.5);
