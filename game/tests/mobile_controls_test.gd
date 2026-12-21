@@ -18,15 +18,13 @@ func touch(index: int, position: Vector2, pressed: bool, canceled := false) -> v
 	event.position = overlay.get_global_transform_with_canvas() * position
 	event.pressed = pressed
 	event.canceled = canceled
-	Input.parse_input_event(event)
-	Input.flush_buffered_events()
+	root.push_input(event, true)
 
 func drag(index: int, position: Vector2) -> void:
 	var event := InputEventScreenDrag.new()
 	event.index = index
 	event.position = overlay.get_global_transform_with_canvas() * position
-	Input.parse_input_event(event)
-	Input.flush_buffered_events()
+	root.push_input(event, true)
 
 func run_tests() -> void:
 	check(ClassDB.class_exists("FlexVehicle"), "native extension loads")
