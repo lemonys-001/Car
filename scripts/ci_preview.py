@@ -9,7 +9,7 @@ for name in ("01-intact", "04-inspection"):
     if not path.exists():
         continue
     image = Image.open(path).convert("RGB")
-    image.thumbnail((320, 180))
+    image.thumbnail((480, 270))
     data = io.BytesIO()
     image.save(data, format="JPEG", quality=35, optimize=True)
     encoded = base64.b64encode(data.getvalue()).decode("ascii")

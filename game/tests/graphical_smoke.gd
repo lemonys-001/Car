@@ -46,7 +46,10 @@ func run_test() -> void:
 	check(car.view.body_materials.size() > 10, "sedan mesh uses deformation materials")
 	for wheel in car.view.wheel_instances:
 		check(wheel.get_child_count() > 0, "wheel has imported sedan geometry")
+	scene.toggle_inspection()
+	scene._process(1.0)
 	await capture("01-intact")
+	scene.toggle_inspection()
 	var initial_positions: PackedVector3Array = car.sim.positions().duplicate()
 	var initial_span: float = initial_positions[0].distance_to(initial_positions[7])
 	var initial_wheel_angle: float = car.view.wheel_angle
@@ -71,7 +74,7 @@ func run_test() -> void:
 	scene.toggle_inspection()
 	check(scene.inspecting and scene.inspection_label.visible, "damage inspection opens")
 	await process_frame
-	scene._process(0.0)
+	scene._process(1.0)
 	check("FAILED BEAMS" in scene.inspection_label.text, "damage inspector reports beam state")
 	await capture("04-inspection")
 	var damage_after_impact: float = car.sim.damage()
@@ -101,6 +104,31 @@ func run_test() -> void:
 	var repaired_span: float = car.sim.positions()[0].distance_to(car.sim.positions()[7])
 	check(absf(repaired_span - initial_span) < 0.08, "repair restores frame geometry")
 	await capture("05-repaired")
+	# Controlled rear-wall and side-wall impacts use the same physics API as
+	# gameplay. They verify directionality; they are not pre-baked damage.
+	scene.toggle_inspection()
+	car.sim.reset(Vector3(0, 0, -74.5))
+	car.sim.apply_impulse(Vector3(0, 0, -15.0 * car.sim.mass()))
+	await create_timer(1.5).timeout
+	scene.toggle_inspection()
+	scene._process(1.0)
+	check(car.sim.damage() > 0.01, "rear wall impact damages the vehicle")
+	if car.view.last_offsets.size() == 16:
+		var rear := 0.0
+		var front := 0.0
+		for i in range(4):
+			rear += car.view.last_offsets[8 + i].length()
+			front += car.view.last_offsets[12 + i].length()
+		check(rear > front + 0.03, "rear impact moves rear visual controls more than front")
+	await capture("06-rear-impact")
+	scene.toggle_inspection()
+	car.sim.reset(Vector3(75.5, 0, 0))
+	car.sim.apply_impulse(Vector3(15.0 * car.sim.mass(), 0, 0))
+	await create_timer(1.5).timeout
+	scene.toggle_inspection()
+	scene._process(1.0)
+	check(car.sim.damage() > 0.0001, "side-wall impact affects the simulated structure")
+	await capture("07-side-impact")
 	scene.leave_game()
 	scene.queue_free()
 	await process_frame

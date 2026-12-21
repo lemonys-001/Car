@@ -13,9 +13,9 @@ var lights := {}
 var headlights_on := false
 var first_person := false
 var inspecting := false
-var inspection_yaw := 0.0
+var inspection_yaw := -1.9
 var inspection_pitch := 0.35
-var inspection_distance := 6.0
+var inspection_distance := 4.5
 var inspection_label: Label
 var inspection_button: Button
 var paused := false
@@ -693,12 +693,13 @@ func request_headlights(enabled: bool) -> void:
 	if cars.has(id): lights[id] = enabled
 
 @rpc("any_peer", "call_remote", "reliable")
-func request_vehicle(kind: int) -> void:
+func request_vehicle(_kind: int) -> void:
 	if mode != "host": return
 	var id := multiplayer.get_remote_sender_id()
 	if not cars.has(id): create_car(id)
 	if not cars.has(id): return
-	vehicle_kinds[id] = clampi(kind, 0, 2)
+	# Only the sedan is currently exposed; other vehicle bodies are not fitted.
+	vehicle_kinds[id] = 0
 	cars[id].sim.set_variant(vehicle_kinds[id])
 	cars[id].sim.reset(spawn_for(id))
 	cars[id].view.set_variant(vehicle_kinds[id])

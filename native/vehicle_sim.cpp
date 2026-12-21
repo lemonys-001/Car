@@ -13,6 +13,8 @@ protected:
         ClassDB::bind_method(D_METHOD("reset", "origin"), &FlexVehicle::reset);
         ClassDB::bind_method(D_METHOD("set_controls", "steering", "throttle", "brake"), &FlexVehicle::set_controls);
         ClassDB::bind_method(D_METHOD("advance", "delta"), &FlexVehicle::advance);
+        ClassDB::bind_method(D_METHOD("apply_impulse", "impulse"), &FlexVehicle::apply_impulse);
+        ClassDB::bind_method(D_METHOD("mass"), &FlexVehicle::mass);
         ClassDB::bind_method(D_METHOD("positions"), &FlexVehicle::positions);
         ClassDB::bind_method(D_METHOD("velocities"), &FlexVehicle::velocities);
         ClassDB::bind_method(D_METHOD("speed"), &FlexVehicle::speed);
@@ -33,6 +35,8 @@ public:
     void set_map(int value) { physics.set_map(value); }
     void set_quality(int q) { physics.set_quality(q); }
     void advance(double dt) { physics.advance(dt); }
+    void apply_impulse(Vector3 impulse) { physics.apply_impulse({impulse.x, impulse.y, impulse.z}); }
+    double mass() const { double result=0; for (const auto &node : physics.nodes()) result += node.mass; return result; }
     double speed() const { return physics.speed(); }
     double rpm() const { return physics.rpm(); }
     int gear() const { return physics.gear(); }

@@ -120,6 +120,28 @@ int main() {
             assert(std::isfinite(node.position.x) && std::isfinite(node.position.y) && std::isfinite(node.position.z));
         assert(frame.damage()>0.01 && frame.damage()<0.2);
     }
+    // Controlled direction-specific impacts: front and rear crush nodes must
+    // respond at the impacted end rather than uniformly shrinking the car.
+    auto tip_distance = [](const VehiclePhysics &car, int end) {
+        double sum=0;
+        for (int layer=0;layer<2;++layer) for (int side=0;side<2;++side) {
+            int frame=4*layer+2*end+side, tip=12+4*end+2*layer+side;
+            sum+=length(car.nodes()[tip].position-car.nodes()[frame].position);
+        }
+        return sum/4;
+    };
+    for (int direction=0;direction<3;++direction) {
+        VehiclePhysics impact;
+        impact.reset(direction==0 ? Vec3{0,0,21} : direction==1 ? Vec3{0,0,-74.5} : Vec3{75.5,0,0});
+        double mass=0;
+        for (const auto &node: impact.nodes()) mass+=node.mass;
+        impact.apply_impulse(direction==0 ? Vec3{0,0,mass*15} : direction==1 ? Vec3{0,0,-mass*15} : Vec3{mass*15,0,0});
+        for (int i=0;i<120;++i) impact.advance(1.0/60);
+        assert(impact.damage()>0.001);
+        if (direction==0) assert(tip_distance(impact,1)+0.08<tip_distance(impact,0));
+        if (direction==1) assert(tip_distance(impact,0)+0.08<tip_distance(impact,1));
+        for (const auto &node: impact.nodes()) assert(std::isfinite(node.position.x) && std::isfinite(node.position.y) && std::isfinite(node.position.z));
+    }
     // Severe impact must remain damaged after the vehicle is no longer driven;
     // repair via reset is the only operation that clears plastic rest lengths.
     VehiclePhysics persistent;
