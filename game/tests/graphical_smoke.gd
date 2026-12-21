@@ -79,6 +79,16 @@ func run_test() -> void:
 	scene.camera.look_at(center)
 	await capture("04-rear-three-quarter")
 	scene.set_process(true)
+	# Render the actual landscape touch overlay on the desktop renderer; this
+	# is not represented as an Android device or touchscreen verification.
+	scene.mobile_controls.set_active(true)
+	scene.touch_controls.forward = true
+	for i in 75: scene._physics_process(1.0 / 60.0)
+	car.view._process(0.1)
+	scene._process(0.1)
+	await capture("06-simulated-mobile-landscape")
+	scene.touch_controls.forward = false
+	scene.mobile_controls.set_active(false)
 	var initial_positions: PackedVector3Array = car.sim.positions().duplicate()
 	var initial_span: float = initial_positions[0].distance_to(initial_positions[7])
 	var initial_wheel_angle: float = car.view.wheel_angle

@@ -143,6 +143,7 @@ jobs:
           python -m pip install -q pillow
           python scripts/annotate_preview.py dist/qa/03-front-three-quarter.png
           python scripts/annotate_preview.py dist/qa/05-crash-site.png
+          python scripts/annotate_preview.py dist/qa/06-simulated-mobile-landscape.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:
