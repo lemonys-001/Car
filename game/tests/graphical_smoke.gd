@@ -108,7 +108,9 @@ func run_test() -> void:
 	center = car.view.center() + Vector3.UP * 0.6
 	front = car.view.forward()
 	right = Vector3(front.z, 0, -front.x).normalized()
-	scene.camera.position = center + front * 4.6 + right * 2.9 + Vector3.UP * 1.5
+	# Stay on the vehicle side of the impact wall instead of placing the
+	# camera behind it, which would produce a screenshot of the wall only.
+	scene.camera.position = center - front * 1.5 + right * 5.5 + Vector3.UP * 2.0
 	scene.camera.look_at(center)
 	await capture("05-crash-site")
 	scene.set_process(true)
