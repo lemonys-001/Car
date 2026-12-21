@@ -139,6 +139,27 @@ public:
             body.add_beam(4+i,8+i,10000,350,0.7,2.5);
             body.add_beam(i^1,8+i,7000,250,0.7,2.5);
         }
+        // Front and rear crush structures are independently simulated masses.
+        // Keep the original frame and wheel indices stable for controls/LAN.
+        // These eight end nodes carry the bumper and hood/trunk extremities;
+        // their weaker beams yield before the reinforced passenger cell.
+        for (int end=0; end<2; ++end) for (int layer=0; layer<2; ++layer) for (int side=0; side<2; ++side) {
+            const int frame = 4*layer + 2*end + side;
+            const Vec3 anchor=body.nodes[frame].position;
+            const auto tip=body.add_node({origin.x+(side ? 0.86 : -0.86)*half_width,
+                                          anchor.y+0.12,
+                                          origin.z+(end ? 1 : -1)*(half_length+0.57)}, 12.0, 0.08);
+            body.add_beam(frame,tip,85000,1200,0.045,0.65);
+            body.add_beam(frame^1,tip,50000,800,0.06,0.75);
+            body.add_beam(frame^4,tip,50000,800,0.06,0.75);
+        }
+        for (int end=0;end<2;++end) {
+            const int base=12+4*end;
+            body.add_beam(base,base+1,80000,1000,0.08,0.8);
+            body.add_beam(base+2,base+3,80000,1000,0.08,0.8);
+            body.add_beam(base,base+2,80000,1000,0.08,0.8);
+            body.add_beam(base+1,base+3,80000,1000,0.08,0.8);
+        }
     }
     // Apply a world-space impulse to the whole vehicle without introducing
     // artificial torque. Contact impulses are handled independently per node.

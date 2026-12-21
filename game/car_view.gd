@@ -1,194 +1,212 @@
 extends Node3D
 
-var mesh_instance: MeshInstance3D
+# Geometry is flattened once from the attributed sedan source; original
+# material references are kept. Each car receives its own deform uniforms.
+const DEFORM_SHADER = preload("res://sedan_deform.gdshader")
+static var prepared_parts: Array = []
+static var opaque_shader: Shader
+static var transparent_shader: Shader
 var draw_enabled := DisplayServer.get_name() != "headless"
-var surface := ImmediateMesh.new()
-var wheel_instances: Array[MeshInstance3D] = []
+var mesh_instance: Node3D
+var wheel_instances: Array[Node3D] = []
+var body_materials: Array[ShaderMaterial] = []
 var points := PackedVector3Array()
 var target := PackedVector3Array()
 var velocity := PackedVector3Array()
 var state_age := 0.0
-var paint: StandardMaterial3D
-var tire: StandardMaterial3D
-var glass: StandardMaterial3D
 var wheel_angle := 0.0
 var variant := -1
 var steering := 0.0
-var front_lamps: Array[MeshInstance3D] = []
-var rear_lamps: Array[MeshInstance3D] = []
-var beams: Array[SpotLight3D] = []
-var front_material: StandardMaterial3D
-var rear_material: StandardMaterial3D
 var headlights := false
 var braking := false
+var beams: Array[SpotLight3D] = []
+var brake_lights: Array[OmniLight3D] = []
+var last_offsets := PackedVector3Array()
 
 func _ready() -> void:
-	paint = StandardMaterial3D.new()
-	paint.albedo_color = Color(0.16, 0.55, 0.82)
-	paint.metallic = 0.45
-	paint.roughness = 0.3
-	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
-	glass = StandardMaterial3D.new()
-	glass.albedo_color = Color(0.08, 0.18, 0.22)
-	glass.metallic = 0.25
-	glass.roughness = 0.18
-	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
-	tire = StandardMaterial3D.new()
-	tire.albedo_color = Color(0.035, 0.04, 0.05)
-	tire.roughness = 0.9
-	mesh_instance = MeshInstance3D.new()
+	mesh_instance = Node3D.new()
 	add_child(mesh_instance)
-	if draw_enabled: mesh_instance.mesh = surface
 	for i in 4:
-		var wheel := MeshInstance3D.new()
-		var cylinder := CylinderMesh.new()
-		cylinder.top_radius = 0.36
-		cylinder.bottom_radius = 0.36
-		cylinder.height = 0.24
-		cylinder.radial_segments = 16
-		if draw_enabled: wheel.mesh = cylinder
-		wheel.material_override = tire
-		wheel.rotation.z = PI / 2.0
+		var wheel := Node3D.new()
 		add_child(wheel)
 		wheel_instances.append(wheel)
-	front_material = lamp_material(Color(1.0, 0.92, 0.7))
-	rear_material = lamp_material(Color(0.9, 0.02, 0.01))
+	if draw_enabled:
+		if prepared_parts.is_empty(): prepare_sedan()
+		for part in prepared_parts:
+			var instance := MeshInstance3D.new()
+			instance.mesh = part.mesh
+			if part.wheel >= 0:
+				wheel_instances[part.wheel].add_child(instance)
+			else:
+				var mat := make_body_material(part.material)
+				instance.material_override = mat
+				body_materials.append(mat)
+				mesh_instance.add_child(instance)
 	for i in 2:
-		front_lamps.append(make_lamp(front_material))
-		rear_lamps.append(make_lamp(rear_material))
-		var beam := SpotLight3D.new()
-		beam.light_color = Color(1.0, 0.93, 0.75)
-		beam.light_energy = 2.0
-		beam.spot_range = 25.0
-		beam.spot_angle = 32.0
-		beam.visible = false
-		add_child(beam)
-		beams.append(beam)
-	set_lamps(false, false)
+		var light := SpotLight3D.new()
+		light.light_color = Color(1.0, 0.93, 0.78)
+		light.light_energy = 2.0
+		light.spot_range = 25.0
+		light.spot_angle = 32.0
+		light.visible = false
+		add_child(light)
+		beams.append(light)
+		var tail := OmniLight3D.new()
+		tail.light_color = Color(1.0, 0.035, 0.015)
+		tail.omni_range = 2.0
+		tail.light_energy = 0.0
+		add_child(tail)
+		brake_lights.append(tail)
 
-func lamp_material(color: Color) -> StandardMaterial3D:
-	var result := StandardMaterial3D.new()
-	result.albedo_color = color
-	result.emission_enabled = true
-	result.emission = color
-	result.emission_energy_multiplier = 0.1
+# Flatten the source hierarchy into vehicle-local coordinates. Wheel triangles
+# in the source are combined into four meshes; split them by wheel centre,
+# so their poses follow independent simulated suspension nodes.
+func prepare_sedan() -> void:
+	var scene: PackedScene = load("res://assets/sedan.glb")
+	if scene == null:
+		push_error("Detailed sedan model could not be loaded")
+		return
+	var source := scene.instantiate() as Node3D
+	source.visible = false
+	add_child(source)
+	for node in source.find_children("*", "MeshInstance3D", true, false):
+		var item := node as MeshInstance3D
+		if item.mesh == null: continue
+		var is_wheel := "wheels" in String(item.name).to_lower()
+		var transform_to_vehicle: Transform3D = global_transform.affine_inverse() * item.global_transform
+		var normal_basis: Basis = transform_to_vehicle.basis.inverse().transposed()
+		for surface_index in item.mesh.get_surface_count():
+			if item.mesh.surface_get_primitive_type(surface_index) != Mesh.PRIMITIVE_TRIANGLES: continue
+			var arrays: Array = item.mesh.surface_get_arrays(surface_index)
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL] if arrays[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+			for i in vertices.size(): vertices[i] = transform_to_vehicle * vertices[i]
+			for i in normals.size(): normals[i] = (normal_basis * normals[i]).normalized()
+			arrays[Mesh.ARRAY_VERTEX] = vertices
+			if not normals.is_empty(): arrays[Mesh.ARRAY_NORMAL] = normals
+			# Source tangents refer to the pre-flattened basis. Do not use them
+			# with transformed geometry; generated materials omit normal maps.
+			arrays[Mesh.ARRAY_TANGENT] = null
+			var material := item.get_active_material(surface_index)
+			if not is_wheel:
+				add_prepared_part(arrays, material, -1)
+				continue
+			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+			if indices.is_empty():
+				for i in vertices.size(): indices.append(i)
+			var grouped: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
+			for i in range(0, indices.size() - 2, 3):
+				var mid: Vector3 = (vertices[indices[i]] + vertices[indices[i + 1]] + vertices[indices[i + 2]]) / 3.0
+				var wheel_id := (2 if mid.z >= 0.0 else 0) + (1 if mid.x >= 0.0 else 0)
+				grouped[wheel_id].append(indices[i])
+				grouped[wheel_id].append(indices[i + 1])
+				grouped[wheel_id].append(indices[i + 2])
+			for i in 4:
+				if grouped[i].is_empty(): continue
+				var wheel_arrays: Array = arrays.duplicate()
+				var wheel_vertices := vertices.duplicate()
+				var pivot := Vector3(0.714 if i % 2 else -0.714, 0.303, 1.253 if i >= 2 else -1.253)
+				for v in wheel_vertices.size(): wheel_vertices[v] -= pivot
+				wheel_arrays[Mesh.ARRAY_VERTEX] = wheel_vertices
+				wheel_arrays[Mesh.ARRAY_INDEX] = grouped[i]
+				add_prepared_part(wheel_arrays, material, i)
+	source.queue_free()
+	if prepared_parts.is_empty(): push_error("Detailed sedan contains no drawable meshes")
+
+func add_prepared_part(arrays: Array, material: Material, wheel: int) -> void:
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	if material != null: mesh.surface_set_material(0, material)
+	prepared_parts.append({"mesh": mesh, "material": material, "wheel": wheel})
+
+func make_body_material(source: Material) -> ShaderMaterial:
+	if opaque_shader == null:
+		var code := DEFORM_SHADER.code
+		opaque_shader = DEFORM_SHADER
+		transparent_shader = Shader.new()
+		transparent_shader.code = code.replace("//ALPHA_CODE", "ALPHA = color.a;")
+	var result := ShaderMaterial.new()
+	var standard := source as BaseMaterial3D
+	var transparent := standard != null and standard.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
+	result.shader = transparent_shader if transparent else opaque_shader
+	if standard != null:
+		result.set_shader_parameter("base_color", standard.albedo_color)
+		result.set_shader_parameter("base_metallic", standard.metallic)
+		result.set_shader_parameter("base_roughness", standard.roughness)
+		if standard.albedo_texture != null:
+			result.set_shader_parameter("has_color_texture", true)
+			result.set_shader_parameter("color_texture", standard.albedo_texture)
 	return result
-
-func make_lamp(mat: StandardMaterial3D) -> MeshInstance3D:
-	var lamp := MeshInstance3D.new()
-	var shape := SphereMesh.new()
-	shape.radius = 0.10
-	shape.height = 0.20
-	if draw_enabled: lamp.mesh = shape
-	lamp.material_override = mat
-	add_child(lamp)
-	return lamp
 
 func set_lamps(head: bool, brake: bool) -> void:
 	headlights = head
 	braking = brake
-	front_material.emission_energy_multiplier = 2.5 if head else 0.1
-	rear_material.emission_energy_multiplier = 2.0 if brake else 0.15
-	for beam in beams: beam.visible = head
+	for light in beams: light.visible = head
+	for light in brake_lights: light.light_energy = 0.7 if brake else 0.0
 
-func set_cockpit(enabled: bool) -> void:
-	mesh_instance.visible = not enabled
+func set_cockpit(_enabled: bool) -> void:
+	# Unlike the old box, the real model has an interior; do not hide it.
+	mesh_instance.visible = true
 
 func set_variant(kind: int) -> void:
-	if kind == variant: return
 	variant = kind
-	paint.albedo_color = [Color(0.16, 0.55, 0.82), Color(0.83, 0.24, 0.18), Color(0.84, 0.63, 0.2)][clampi(kind, 0, 2)]
 
 func set_state(p: PackedVector3Array, immediate := false, v := PackedVector3Array()) -> void:
-	if p.size() != 12:
-		return
+	if p.size() != 20: return
 	target = p
 	velocity = v
 	state_age = 0.0
-	if points.size() != 12 or immediate:
-		points = p.duplicate()
+	if points.size() != 20 or immediate: points = p.duplicate()
 
 func _process(delta: float) -> void:
-	if points.size() != 12 or target.size() != 12:
-		return
+	if points.size() != 20 or target.size() != 20: return
 	var blend := minf(delta * 15.0, 1.0)
 	state_age = minf(state_age + delta, 0.1)
-	for i in 12:
+	for i in 20:
 		var predicted: Vector3 = target[i]
-		if velocity.size() == 12: predicted += velocity[i] * state_age
+		if velocity.size() == 20: predicted += velocity[i] * state_age
 		points[i] = points[i].lerp(predicted, blend)
-	# A dedicated host has no display; keep simulation/replication active without
-	# allocating and rebuilding GPU geometry in Godot's dummy renderer.
 	if not draw_enabled: return
-	surface.clear_surfaces()
-	surface.surface_begin(Mesh.PRIMITIVE_TRIANGLES, paint)
-	# Each chassis face is drawn from the solver's actual simulated frame nodes.
-	for face in [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]:
-		for tri in [[0, 1, 2], [0, 2, 3]]:
-			var a: Vector3 = points[face[tri[0]]]
-			var b: Vector3 = points[face[tri[1]]]
-			var c: Vector3 = points[face[tri[2]]]
-			var normal := (b - a).cross(c - a).normalized()
-			surface.surface_set_normal(normal)
-			surface.surface_add_vertex(a)
-			surface.surface_add_vertex(b)
-			surface.surface_add_vertex(c)
-	surface.surface_end()
-	# The passenger compartment is constructed from the same eight frame nodes,
-	# so its roof and glass deform with the chassis instead of a damage swap.
-	var up: Vector3 = ((points[4] + points[5] + points[6] + points[7]) - (points[0] + points[1] + points[2] + points[3])).normalized()
-	var back_l: Vector3 = points[4].lerp(points[6], 0.28)
-	var back_r: Vector3 = points[5].lerp(points[7], 0.28)
-	var front_l: Vector3 = points[4].lerp(points[6], 0.72)
-	var front_r: Vector3 = points[5].lerp(points[7], 0.72)
-	var roof_bl: Vector3 = back_l.lerp(back_r, 0.15).lerp(front_l, 0.10) + up * 0.48
-	var roof_br: Vector3 = back_r.lerp(back_l, 0.15).lerp(front_r, 0.10) + up * 0.48
-	var roof_fl: Vector3 = front_l.lerp(front_r, 0.15).lerp(back_l, 0.18) + up * 0.48
-	var roof_fr: Vector3 = front_r.lerp(front_l, 0.15).lerp(back_r, 0.18) + up * 0.48
-	surface.surface_begin(Mesh.PRIMITIVE_TRIANGLES, glass)
-	draw_quad(back_l, back_r, roof_br, roof_bl)
-	draw_quad(front_r, front_l, roof_fl, roof_fr)
-	draw_quad(front_l, back_l, roof_bl, roof_fl)
-	draw_quad(back_r, front_r, roof_fr, roof_br)
-	surface.surface_end()
-	surface.surface_begin(Mesh.PRIMITIVE_TRIANGLES, paint)
-	draw_quad(roof_bl, roof_br, roof_fr, roof_fl)
-	surface.surface_end()
-	if velocity.size() == 12:
+	var f := forward()
+	var right: Vector3 = (points[1] + points[3] - points[0] - points[2]).normalized()
+	var up: Vector3 = f.cross(right).normalized()
+	var orientation := Basis(right, up, f).orthonormalized()
+	var origin: Vector3 = center() - orientation.y * 0.72
+	mesh_instance.global_transform = Transform3D(orientation, origin)
+	last_offsets = PackedVector3Array()
+	for i in 8:
+		var rest := Vector3(0.72 if i % 2 else -0.72, 0.72 + 0.65 * (i >> 2), 1.45 if (i % 4) >= 2 else -1.45)
+		last_offsets.append(orientation.inverse() * (points[i] - origin) - rest)
+	for i in 8:
+		var end := (i >> 2)
+		var layer := ((i % 4) >> 1)
+		var side := i % 2
+		var rest := Vector3(0.6192 if side else -0.6192, 0.84 + 0.65 * layer, 2.02 if end else -2.02)
+		last_offsets.append(orientation.inverse() * (points[12 + i] - origin) - rest)
+	for mat in body_materials: mat.set_shader_parameter("offsets", last_offsets)
+	if velocity.size() == 20:
 		var wheel_speed := 0.0
-		for i in 4: wheel_speed += velocity[8 + i].dot(forward()) * 0.25
+		for i in 4: wheel_speed += velocity[8 + i].dot(f) * 0.25
 		wheel_angle = fposmod(wheel_angle + wheel_speed * delta / 0.36, TAU)
 	for i in 4:
-		wheel_instances[i].position = points[8 + i]
-		wheel_instances[i].rotation.x = wheel_angle
-		wheel_instances[i].rotation.y = steering * 0.55 if i >= 2 else 0.0
-	var f := forward()
+		var yaw := steering * 0.55 if i >= 2 else 0.0
+		wheel_instances[i].global_transform = Transform3D(orientation * Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, wheel_angle), points[8 + i])
 	for i in 2:
-		front_lamps[i].position = points[2 + i].lerp(points[6 + i], 0.22) + f * 0.10
-		rear_lamps[i].position = points[i].lerp(points[4 + i], 0.30) - f * 0.10
-		beams[i].position = front_lamps[i].position + f * 0.1
-		if beams[i].visible:
-			var beam_up := Vector3.FORWARD if absf(f.dot(Vector3.UP)) > 0.98 else Vector3.UP
-			beams[i].look_at(beams[i].global_position + f, beam_up)
-
-func draw_quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
-	var normal := (b - a).cross(c - a).normalized()
-	for vertex in [a, b, c, a, c, d]:
-		surface.surface_set_normal(normal)
-		surface.surface_add_vertex(vertex)
+		beams[i].global_position = origin + orientation * Vector3(-0.65 if i == 0 else 0.65, 0.70, 1.95)
+		brake_lights[i].global_position = origin + orientation * Vector3(-0.65 if i == 0 else 0.65, 0.70, -2.05)
+		if beams[i].visible: beams[i].look_at(beams[i].global_position + f, up)
 
 func cockpit_position() -> Vector3:
-	if points.size() != 12: return Vector3.ZERO
-	var up: Vector3 = ((points[4] + points[5] + points[6] + points[7]) - (points[0] + points[1] + points[2] + points[3])).normalized()
-	return (points[4] + points[5] + points[6] + points[7]) / 4.0 + up * 0.3 + forward() * 0.15
+	if points.size() != 20: return Vector3.ZERO
+	var right: Vector3 = (points[1] + points[3] - points[0] - points[2]).normalized()
+	var up: Vector3 = forward().cross(right).normalized()
+	return center() + right * 0.35 + up * 0.36 + forward() * 0.16
 
 func center() -> Vector3:
-	if points.size() != 12:
-		return Vector3.ZERO
+	if points.size() != 20: return Vector3.ZERO
 	return (points[0] + points[1] + points[2] + points[3]) / 4.0
 
 func forward() -> Vector3:
-	if points.size() != 12:
-		return Vector3.FORWARD
+	if points.size() != 20: return Vector3.FORWARD
 	var f: Vector3 = (points[2] + points[3] - points[0] - points[1]).normalized()
 	return f if f.length_squared() > 0.01 else Vector3.FORWARD

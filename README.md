@@ -30,4 +30,4 @@ Not yet implemented: map selection, drivetrain/transmission, cockpit/free camera
 
 ## Sedan source art
 
-A CC-BY sedan source model and its attribution are in `art/sedan/`. It is not yet integrated, deformable, or shown in-game. The existing vehicle remains a prototype.
+The playable sedan uses a CC-BY model; its source credit and license are in `game/assets/SEDAN_ATTRIBUTION.txt` and `game/assets/SEDAN_LICENSE.txt`. Its mesh is driven by simulated frame and front/rear crush nodes; the vehicle simulation and deformation remain experimental.

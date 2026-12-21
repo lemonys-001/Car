@@ -282,7 +282,7 @@ func build_ui() -> void:
 	subtitle.text = "SOFT-BODY TEST ARENA"
 	column.add_child(subtitle)
 	var vehicle_select := OptionButton.new()
-	for label in ["STREET", "SPORT", "HEAVY"]:
+	for label in ["SEDAN"]:
 		vehicle_select.add_item("VEHICLE: " + label)
 	vehicle_select.item_selected.connect(func(index: int): selected_vehicle = index)
 	column.add_child(vehicle_select)

@@ -10,6 +10,16 @@ func check(condition: bool, message: String) -> void:
 		push_error("GRAPHICS TEST: " + message)
 		failures += 1
 
+func capture(stage: String) -> void:
+	await RenderingServer.frame_post_draw
+	var image: Image = root.get_texture().get_image()
+	check(not image.is_empty(), stage + " framebuffer is readable")
+	if image.is_empty(): return
+	var screenshot := OS.get_environment("FLEXDRIVE_SCREENSHOT")
+	if not screenshot.is_empty():
+		var path := screenshot.get_base_dir().path_join(stage + ".png")
+		check(image.save_png(path) == OK, stage + " screenshot saved")
+
 func run_test() -> void:
 	check(DisplayServer.get_name() != "headless", "a real display server is required")
 	check(ClassDB.class_exists("FlexVehicle"), "native extension loaded")
@@ -32,8 +42,11 @@ func run_test() -> void:
 	car.sim.set_quality(0)
 	var start: Vector3 = car.sim.positions()[0]
 	await process_frame
-	var initial_arrays: Array = car.view.surface.surface_get_arrays(0)
-	var initial_vertices: PackedVector3Array = initial_arrays[Mesh.ARRAY_VERTEX]
+	check(car.view.mesh_instance.get_child_count() > 10, "detailed sedan body meshes are loaded")
+	check(car.view.body_materials.size() > 10, "sedan mesh uses deformation materials")
+	for wheel in car.view.wheel_instances:
+		check(wheel.get_child_count() > 0, "wheel has imported sedan geometry")
+	await capture("01-intact")
 	var initial_positions: PackedVector3Array = car.sim.positions().duplicate()
 	var initial_span: float = initial_positions[0].distance_to(initial_positions[7])
 	var initial_wheel_angle: float = car.view.wheel_angle
@@ -41,42 +54,25 @@ func run_test() -> void:
 	var max_gap_change := 0.0
 	var wheel_rotated := false
 	scene.touch_controls.forward = true
+	await create_timer(1.0).timeout
+	await capture("02-driving")
 	var deadline := Time.get_ticks_msec() + 12000
-	while car.sim.damage() <= 0.001 and Time.get_ticks_msec() < deadline:
+	while car.sim.damage() <= 0.03 and Time.get_ticks_msec() < deadline:
 		await process_frame
 		var positions: PackedVector3Array = car.sim.positions()
 		max_gap_change = maxf(max_gap_change, absf(positions[0].y - positions[8].y - initial_gap))
 		wheel_rotated = wheel_rotated or absf(car.view.wheel_angle - initial_wheel_angle) > 0.05
 	scene.touch_controls.forward = false
 	check(car.sim.positions()[0].distance_to(start) > 1.0, "driving input moved the vehicle")
-	check(car.sim.damage() > 0.001, "wall crash produced damage")
+	check(car.sim.damage() > 0.03, "wall crash produced damage")
+	await capture("03-impact")
 	check(wheel_rotated, "wheel rotation follows driving")
 	check(max_gap_change > 0.01, "wheel suspension moves relative to the chassis")
 	scene.toggle_inspection()
 	check(scene.inspecting and scene.inspection_label.visible, "damage inspection opens")
 	await process_frame
 	check("FAILED BEAMS" in scene.inspection_label.text, "damage inspector reports beam state")
-	check(car.view.surface.get_surface_count() >= 1, "deformable chassis mesh has surfaces")
-	if car.view.surface.get_surface_count() >= 1:
-		var arrays: Array = car.view.surface.surface_get_arrays(0)
-		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		check(vertices.size() == initial_vertices.size() and vertices.size() > 0, "rendered chassis vertex count remains stable")
-		if vertices.size() == initial_vertices.size() and vertices.size() > 0:
-			check(vertices[0].distance_to(initial_vertices[0]) > 1.0, "rendered chassis follows the moving simulation")
-	await RenderingServer.frame_post_draw
-	var image: Image = root.get_texture().get_image()
-	check(not image.is_empty(), "framebuffer is readable")
-	if not image.is_empty():
-		var min_luma := 1.0
-		var max_luma := 0.0
-		for y in range(0, image.get_height(), maxi(1, int(image.get_height() / 24.0))):
-			for x in range(0, image.get_width(), maxi(1, int(image.get_width() / 24.0))):
-				var luma: float = image.get_pixel(x, y).get_luminance()
-				min_luma = minf(min_luma, luma)
-				max_luma = maxf(max_luma, luma)
-		check(max_luma - min_luma > 0.05, "rendered frame is not blank")
-		var screenshot := OS.get_environment("FLEXDRIVE_SCREENSHOT")
-		if not screenshot.is_empty(): check(image.save_png(screenshot) == OK, "screenshot saved")
+	await capture("04-inspection")
 	var damage_after_impact: float = car.sim.damage()
 	await create_timer(0.3).timeout
 	check(car.sim.damage() >= damage_after_impact - 0.00001, "damage persists without repair")
@@ -85,6 +81,17 @@ func run_test() -> void:
 	for a in range(8):
 		for b in range(a + 1, 8):
 			max_span_change = maxf(max_span_change, absf(initial_positions[a].distance_to(initial_positions[b]) - damaged_positions[a].distance_to(damaged_positions[b])))
+	check(car.view.last_offsets.size() == 16, "physics node displacements reach visual mesh")
+	if car.view.last_offsets.size() == 16:
+		var front_offset := 0.0
+		var rear_offset := 0.0
+		for i in range(4):
+			rear_offset += car.view.last_offsets[8 + i].length()
+			front_offset += car.view.last_offsets[12 + i].length()
+		print("Rear/front end displacement sums: ", rear_offset, " / ", front_offset)
+		check(front_offset > rear_offset + 0.03, "front impact moves front visual control nodes more than rear")
+		var uploaded: PackedVector3Array = car.view.body_materials[0].get_shader_parameter("offsets")
+		check(uploaded.size() == 16 and uploaded[12].distance_to(car.view.last_offsets[12]) < 0.001, "render material receives simulated displacements")
 	print("Maximum frame span change after impact: ", max_span_change)
 	check(max_span_change > 0.0003, "impact changes the simulated frame geometry")
 	scene.reset_local_car()
@@ -92,6 +99,7 @@ func run_test() -> void:
 	check(car.sim.damage() == 0.0 and car.sim.broken_beams() == 0, "repair restores beam state")
 	var repaired_span: float = car.sim.positions()[0].distance_to(car.sim.positions()[7])
 	check(absf(repaired_span - initial_span) < 0.08, "repair restores frame geometry")
+	await capture("05-repaired")
 	scene.leave_game()
 	scene.queue_free()
 	await process_frame

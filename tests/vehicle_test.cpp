@@ -6,8 +6,8 @@ using namespace flexdrive;
 
 int main() {
     VehiclePhysics v;
-    assert(v.nodes().size() == 12);
-    assert(v.beam_count() == 40 && v.broken_beams() == 0);
+    assert(v.nodes().size() == 20);
+    assert(v.beam_count() == 72 && v.broken_beams() == 0);
     assert(v.gear() == 1 && v.rpm() == 900);
     v.reset({20, 0, -30});
     double start = v.nodes()[0].position.z;
