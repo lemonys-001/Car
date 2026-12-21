@@ -19,6 +19,8 @@ protected:
         ClassDB::bind_method(D_METHOD("rpm"), &FlexVehicle::rpm);
         ClassDB::bind_method(D_METHOD("gear"), &FlexVehicle::gear);
         ClassDB::bind_method(D_METHOD("damage"), &FlexVehicle::damage);
+        ClassDB::bind_method(D_METHOD("broken_beams"), &FlexVehicle::broken_beams);
+        ClassDB::bind_method(D_METHOD("beam_count"), &FlexVehicle::beam_count);
         ClassDB::bind_method(D_METHOD("collide", "other"), &FlexVehicle::collide);
         ClassDB::bind_method(D_METHOD("set_quality", "level"), &FlexVehicle::set_quality);
         ClassDB::bind_method(D_METHOD("set_variant", "kind"), &FlexVehicle::set_variant);
@@ -35,6 +37,8 @@ public:
     double rpm() const { return physics.rpm(); }
     int gear() const { return physics.gear(); }
     double damage() const { return physics.damage(); }
+    int broken_beams() const { return physics.broken_beams(); }
+    int beam_count() const { return physics.beam_count(); }
     void collide(const Ref<FlexVehicle>& other) { if (other.is_valid()) physics.collide(other->physics); }
     PackedVector3Array velocities() const {
         PackedVector3Array result;

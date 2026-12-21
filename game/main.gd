@@ -12,6 +12,12 @@ var controls := {}
 var lights := {}
 var headlights_on := false
 var first_person := false
+var inspecting := false
+var inspection_yaw := 0.0
+var inspection_pitch := 0.35
+var inspection_distance := 6.0
+var inspection_label: Label
+var inspection_button: Button
 var paused := false
 var pause_menu: Control
 var pause_button: Button
@@ -346,13 +352,26 @@ func build_ui() -> void:
 	fps.item_selected.connect(set_frame_limit)
 	column.add_child(fps)
 	status_label = Label.new()
-	status_label.text = "W/S DRIVE   A/D STEER   SPACE BRAKE\nR REPAIR   C CAMERA   H LIGHTS   ESC PAUSE"
+	status_label.text = "W/S DRIVE   A/D STEER   SPACE BRAKE\nR REPAIR   C CAMERA   H LIGHTS   I INSPECT   ESC PAUSE"
 	column.add_child(status_label)
 	hud = Label.new()
 	hud.position = Vector2(24, 18)
 	hud.add_theme_font_size_override("font_size", 20)
 	hud.visible = false
 	layer.add_child(hud)
+	inspection_label = Label.new()
+	inspection_label.position = Vector2(24, 92)
+	inspection_label.add_theme_font_size_override("font_size", 17)
+	inspection_label.visible = false
+	layer.add_child(inspection_label)
+	inspection_button = Button.new()
+	inspection_button.theme = interface_theme
+	inspection_button.text = "INSPECT"
+	inspection_button.position = Vector2(350, 18)
+	inspection_button.size = Vector2(110, 45)
+	inspection_button.pressed.connect(toggle_inspection)
+	inspection_button.visible = false
+	layer.add_child(inspection_button)
 	var leave := Button.new()
 	leave.theme = interface_theme
 	pause_button = leave
@@ -499,6 +518,7 @@ func extension_available() -> bool:
 
 func set_driving_ui(visible_now: bool) -> void:
 	pause_button.visible = visible_now
+	inspection_button.visible = visible_now
 	if is_instance_valid(touch_ui): touch_ui.visible = visible_now
 
 func start_solo() -> void:
@@ -626,6 +646,8 @@ func leave_game() -> void:
 	mode = "menu"
 	paused = false
 	first_person = false
+	inspecting = false
+	inspection_label.visible = false
 	headlights_on = false
 	pause_menu.visible = false
 	previous_speed = 0.0
@@ -697,8 +719,18 @@ func toggle_pause() -> void:
 	pause_menu.visible = paused
 	for key in touch_controls: touch_controls[key] = false
 
+func toggle_inspection() -> void:
+	if mode == "menu": return
+	inspecting = not inspecting
+	inspection_label.visible = inspecting
+	if inspecting:
+		first_person = false
+		for key in touch_controls: touch_controls[key] = false
+	if cars.has(local_id): cars[local_id].view.set_cockpit(first_person)
+
 func toggle_camera() -> void:
 	if mode == "menu": return
+	if inspecting: toggle_inspection()
 	first_person = not first_person
 	if cars.has(local_id): cars[local_id].view.set_cockpit(first_person)
 
@@ -715,6 +747,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.keycode == KEY_R and mode != "menu": reset_local_car()
 	elif event.keycode == KEY_C: toggle_camera()
 	elif event.keycode == KEY_H: toggle_headlights()
+	elif event.keycode == KEY_I: toggle_inspection()
 
 func _physics_process(delta: float) -> void:
 	process_discovery()
@@ -732,7 +765,7 @@ func _physics_process(delta: float) -> void:
 		if accelerator > 0.05 or reverse > 0.05: throttle = accelerator - reverse
 		if Input.is_joy_button_pressed(joy, JOY_BUTTON_A): braking = 1.0
 	local_controls = Vector3(clampf(steer * steering_sensitivity, -1.0, 1.0), throttle, braking)
-	if paused: local_controls = Vector3(0, 0, 1)
+	if paused or inspecting: local_controls = Vector3(0, 0, 1)
 	if mode == "client":
 		input_clock += delta
 		if input_clock >= 1.0 / 30.0:
@@ -775,6 +808,17 @@ func _process(delta: float) -> void:
 	var target: Vector3 = view.center()
 	var forward: Vector3 = view.forward()
 	var desired: Vector3 = view.cockpit_position() if first_person else target - forward * 8.0 + Vector3.UP * 4.2
+	if inspecting:
+		inspection_yaw += (float(Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(KEY_LEFT))) * delta * 1.5
+		inspection_pitch = clampf(inspection_pitch + (float(Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(KEY_DOWN))) * delta, 0.1, 1.2)
+		var orbit := Vector3(sin(inspection_yaw) * cos(inspection_pitch), sin(inspection_pitch), -cos(inspection_yaw) * cos(inspection_pitch))
+		desired = target + orbit * inspection_distance
+		var label := "DAMAGE INSPECTION  ·  ARROW KEYS ORBIT  ·  R REPAIR  ·  I EXIT\n"
+		if mode == "client":
+			label += "STRUCTURAL DAMAGE %d%%  (host estimate)" % int(cars[local_id].damage * 100)
+		else:
+			label += "STRUCTURAL DAMAGE %d%%  ·  FAILED BEAMS %d / %d" % [int(cars[local_id].sim.damage() * 100), cars[local_id].sim.broken_beams(), cars[local_id].sim.beam_count()]
+		inspection_label.text = label
 	camera.position = desired if first_person else camera.position.lerp(desired, minf(delta * 4, 1.0))
 	var look_target: Vector3 = desired + forward * 15.0 if first_person else target + Vector3.UP * 0.6
 	if camera.position.distance_to(look_target) > 0.1:

@@ -59,6 +59,12 @@ func run_tests() -> void:
 		scene.touch_controls.forward = false
 		check(frame.sim.positions()[0].distance_to(start_node) > 1.0, "game input drives the simulated car")
 		check(frame.view.points[0].distance_to(frame.sim.positions()[0]) < 0.001, "view updates while driving")
+		scene.toggle_inspection()
+		check(scene.inspecting and scene.inspection_label.visible, "damage inspector opens")
+		scene._process(1.0 / 60.0)
+		check("FAILED BEAMS" in scene.inspection_label.text, "inspector reports real beam failures")
+		scene.toggle_inspection()
+		check(not scene.inspecting and not scene.inspection_label.visible, "damage inspector closes")
 		scene.toggle_camera()
 		check(scene.first_person and not frame.view.mesh_instance.visible, "first-person camera toggle")
 		scene.toggle_headlights()

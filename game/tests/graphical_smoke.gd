@@ -34,13 +34,29 @@ func run_test() -> void:
 	await process_frame
 	var initial_arrays: Array = car.view.surface.surface_get_arrays(0)
 	var initial_vertices: PackedVector3Array = initial_arrays[Mesh.ARRAY_VERTEX]
+	var initial_span: float = car.sim.positions()[0].distance_to(car.sim.positions()[7])
+	var initial_wheel_angle: float = car.view.wheel_angle
+	var initial_gap: float = car.sim.positions()[0].y - car.sim.positions()[8].y
+	var max_gap_change := 0.0
+	var wheel_rotated := false
 	scene.touch_controls.forward = true
 	var deadline := Time.get_ticks_msec() + 12000
 	while car.sim.damage() <= 0.001 and Time.get_ticks_msec() < deadline:
 		await process_frame
+		var positions: PackedVector3Array = car.sim.positions()
+		max_gap_change = maxf(max_gap_change, absf(positions[0].y - positions[8].y - initial_gap))
+		wheel_rotated = wheel_rotated or absf(car.view.wheel_angle - initial_wheel_angle) > 0.05
 	scene.touch_controls.forward = false
 	check(car.sim.positions()[0].distance_to(start) > 1.0, "driving input moved the vehicle")
-	check(car.sim.damage() > 0.001, "wall crash produced persistent damage")
+	check(car.sim.damage() > 0.001, "wall crash produced damage")
+	check(wheel_rotated, "wheel rotation follows driving")
+	check(max_gap_change > 0.01, "wheel suspension moves relative to the chassis")
+	var damaged_span: float = car.sim.positions()[0].distance_to(car.sim.positions()[7])
+	check(absf(damaged_span - initial_span) > 0.001, "impact changes the simulated frame geometry")
+	scene.toggle_inspection()
+	check(scene.inspecting and scene.inspection_label.visible, "damage inspection opens")
+	await process_frame
+	check("FAILED BEAMS" in scene.inspection_label.text, "damage inspector reports beam state")
 	check(car.view.surface.get_surface_count() >= 1, "deformable chassis mesh has surfaces")
 	if car.view.surface.get_surface_count() >= 1:
 		var arrays: Array = car.view.surface.surface_get_arrays(0)
@@ -62,6 +78,14 @@ func run_test() -> void:
 		check(max_luma - min_luma > 0.05, "rendered frame is not blank")
 		var screenshot := OS.get_environment("FLEXDRIVE_SCREENSHOT")
 		if not screenshot.is_empty(): check(image.save_png(screenshot) == OK, "screenshot saved")
+	var damage_after_impact: float = car.sim.damage()
+	await create_timer(0.3).timeout
+	check(car.sim.damage() >= damage_after_impact - 0.00001, "damage persists without repair")
+	scene.reset_local_car()
+	await process_frame
+	check(car.sim.damage() == 0.0 and car.sim.broken_beams() == 0, "repair restores beam state")
+	var repaired_span: float = car.sim.positions()[0].distance_to(car.sim.positions()[7])
+	check(absf(repaired_span - initial_span) < 0.08, "repair restores frame geometry")
 	scene.leave_game()
 	scene.queue_free()
 	await process_frame

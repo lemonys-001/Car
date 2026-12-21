@@ -86,6 +86,51 @@ int main() {
         for(int i=0; i<300; ++i) v.advance(1.0/60);
         for(const auto& n:v.nodes()) assert(std::isfinite(n.position.x) && std::isfinite(n.position.y) && std::isfinite(n.position.z));
     }
+    // Measure structural strain under normal driving, rather than using the
+    // absence of plastic damage as a proxy for a rigid chassis. Check all
+    // quality levels because the coarsest integration is most error-prone.
+    for (int kind=0; kind<3; ++kind) for (int q=0; q<4; ++q) {
+        VehiclePhysics frame;
+        frame.set_variant(kind); frame.set_quality(q); frame.reset({30,0,-30});
+        double rest[8][8]{};
+        for (int a=0;a<8;++a) for (int b=a+1;b<8;++b)
+            rest[a][b]=length(frame.nodes()[a].position-frame.nodes()[b].position);
+        double max_strain=0;
+        frame.set_controls(0,1,0);
+        for (int i=0;i<120;++i) {
+            frame.advance(1.0/60);
+            for (int a=0;a<8;++a) for (int b=a+1;b<8;++b) {
+                const double current=length(frame.nodes()[a].position-frame.nodes()[b].position);
+                max_strain=std::max(max_strain,std::abs(current/rest[a][b]-1.0));
+            }
+        }
+        std::cout << "Frame kind " << kind << " quality " << q << " max normal strain " << max_strain << '\n';
+        assert(max_strain < 0.05);
+        assert(frame.damage() < 1e-8);
+        // Repeat a controlled 16 m/s wall impact at each integration quality.
+        // Use actual node masses so this comparison is independent of variant.
+        frame.reset({0,0,21.5});
+        double mass=0;
+        for (const auto& node: frame.nodes()) mass += node.mass;
+        frame.set_controls(0,0,0);
+        frame.apply_impulse({0,0,mass*16.0});
+        for (int i=0;i<180;++i) frame.advance(1.0/60);
+        for (const auto& node: frame.nodes())
+            assert(std::isfinite(node.position.x) && std::isfinite(node.position.y) && std::isfinite(node.position.z));
+        assert(frame.damage()>0.01 && frame.damage()<0.2);
+    }
+    // Severe impact must remain damaged after the vehicle is no longer driven;
+    // repair via reset is the only operation that clears plastic rest lengths.
+    VehiclePhysics persistent;
+    persistent.reset({0,0,21.5});
+    persistent.apply_impulse({0,0,820.0*16});
+    for (int i=0;i<180;++i) persistent.advance(1.0/60);
+    const double impact_damage=persistent.damage();
+    assert(impact_damage > 0.01);
+    for (int i=0;i<180;++i) persistent.advance(1.0/60);
+    assert(persistent.damage() >= impact_damage - 1e-10);
+    persistent.reset({0,0,-8});
+    assert(persistent.damage() == 0);
     // Extended deterministic stability sweep across both surfaces and all vehicles.
     for (int map=0; map<2; ++map) for (int kind=0; kind<3; ++kind) {
         v.set_map(map); v.set_variant(kind); v.set_quality(2);

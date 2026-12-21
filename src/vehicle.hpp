@@ -72,7 +72,9 @@ class VehiclePhysics {
             }
         }
         static const std::vector<flexdrive::Plane> bounds={{{0,1,0},0,0.02,0.08},{{1,0,0},-78,0.05,0.4},{{-1,0,0},-78,0.05,0.4},{{0,0,1},-78,0.05,0.4},{{0,0,-1},-78,0.05,0.4}};
-        body.step(h,bounds,{0,-9.81,0},h);
+        // The stiffer space frame needs smaller integration steps than the
+        // contact/traction tick, even on the lowest quality setting.
+        body.step(h,bounds,{0,-9.81,0},std::min(h, 1.0/1000.0));
         // Resolve against the off-road height field using its analytic normal.
         if (map == 1) for (auto &n : body.nodes) {
             const Vec3 normal=terrain_normal(n.position.x, n.position.z);
@@ -121,13 +123,15 @@ public:
         const double half_width = variant == 1 ? 0.68 : (variant == 2 ? 0.84 : 0.72);
         const double half_length = variant == 1 ? 1.35 : (variant == 2 ? 1.65 : 1.45);
         const double mass = variant == 1 ? 60 : (variant == 2 ? 125 : 85);
-        const double stiffness = variant == 1 ? 17000 : (variant == 2 ? 40000 : 19000);
+        const double stiffness = variant == 1 ? 510000 : (variant == 2 ? 1200000 : 570000);
         // Bottom and top corners: rear left/right, front left/right.
         for(int layer=0;layer<2;++layer) for(int end=0;end<2;++end) for(int side=0;side<2;++side)
             body.add_node({origin.x+(side?half_width:-half_width),origin.y+0.72+layer*0.65,origin.z+(end?half_length:-half_length)},mass,0.12);
-        // Triangulated space frame, including diagonal reinforcement.
+        // Structural beams are much stiffer and more heavily damped than the
+        // suspension. Yield remains below failure, so severe impacts can still
+        // permanently change rest lengths instead of merely oscillating.
         for(int a=0;a<8;++a) for(int b=a+1;b<8;++b)
-            body.add_beam(a,b,stiffness,260,0.25,0.85);
+            body.add_beam(a,b,stiffness,2600,0.07,0.85);
         for(int i=0;i<4;++i) {
             auto p=body.nodes[i].position; p.x+=(i%2?0.18:-0.18); p.y=origin.y+0.38;
             body.add_node(p,variant == 2 ? 45 : 35,0.36);
@@ -183,6 +187,12 @@ public:
             }
         }
     }
+    int broken_beams() const {
+        int count=0;
+        for (const auto &beam : body.beams) if (beam.broken) ++count;
+        return count;
+    }
+    int beam_count() const { return static_cast<int>(body.beams.size()); }
     double damage() const { double total=0; for(auto &b:body.beams) total+=b.broken?1:std::min(1.0,std::abs(b.rest_length/b.original_length-1.0)*4); return body.beams.empty()?0:total/body.beams.size(); }
 };
 } // namespace flexdrive
