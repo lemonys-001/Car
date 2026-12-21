@@ -60,7 +60,7 @@ int main() {
     steering.set_controls(1,0,0);
     for(int i=0;i<60;++i) steering.advance(1.0/60);
     double full_angle=steering.steering_angle(2);
-    assert(full_angle>half_angle && steering.steering_angle(3)>full_angle);
+    assert(full_angle>half_angle && steering.steering_angle(3)<full_angle);
     assert(steering.steering_angle(3)<=0.60+1e-9);
     steering.set_controls(0,0,0);
     for(int i=0;i<60;++i) steering.advance(1.0/60);
@@ -71,14 +71,17 @@ int main() {
     fast.set_controls(1,0,0);
     for(int i=0;i<60;++i) fast.advance(1.0/60);
     assert(fast.steering_angle(2)<full_angle*0.8);
-    for (double throttle: {-1.0,1.0}) {
+    for (double direction: {-1.0, 1.0}) for (double throttle: {-1.0,1.0}) {
         VehiclePhysics turning;
         turning.reset({30,0,-30});
-        turning.set_controls(0.7,throttle,0);
+        turning.set_controls(direction*0.7,throttle,0);
         for(int i=0;i<60;++i) turning.advance(1.0/60);
         auto n=turning.nodes();
         double yaw=(n[2].position.x+n[3].position.x)-(n[0].position.x+n[1].position.x);
-        assert(yaw*throttle>0.05); // reversing changes yaw without flipping controls
+        // Facing +Z, driver-right is -X. Reverse changes yaw direction.
+        assert(yaw*throttle*direction < -0.05);
+        assert(turning.steering_angle(2)*direction > 0.05);
+        assert(turning.steering_angle(3)*direction > 0.05);
     }
     double distances[3]{};
     for (int kind=0; kind<3; ++kind) {

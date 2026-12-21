@@ -32,8 +32,10 @@ func run_test() -> void:
 	car.sim.set_quality(0)
 	var start: Vector3 = car.sim.positions()[0]
 	await process_frame
-	var initial_arrays: Array = car.view.surface.surface_get_arrays(0)
-	var initial_vertices: PackedVector3Array = initial_arrays[Mesh.ARRAY_VERTEX]
+	check(car.view.mesh_instance.get_child_count() > 20, "detailed sedan body and interior parts loaded")
+	for wheel in car.view.wheel_instances:
+		check(wheel.get_child_count() > 0, "each wheel contains imported model geometry")
+	var initial_body_origin: Vector3 = car.view.mesh_instance.global_position
 	var initial_positions: PackedVector3Array = car.sim.positions().duplicate()
 	var initial_span: float = initial_positions[0].distance_to(initial_positions[7])
 	var initial_wheel_angle: float = car.view.wheel_angle
@@ -56,13 +58,7 @@ func run_test() -> void:
 	check(scene.inspecting and scene.inspection_label.visible, "damage inspection opens")
 	await process_frame
 	check("FAILED BEAMS" in scene.inspection_label.text, "damage inspector reports beam state")
-	check(car.view.surface.get_surface_count() >= 1, "deformable chassis mesh has surfaces")
-	if car.view.surface.get_surface_count() >= 1:
-		var arrays: Array = car.view.surface.surface_get_arrays(0)
-		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		check(vertices.size() == initial_vertices.size() and vertices.size() > 0, "rendered chassis vertex count remains stable")
-		if vertices.size() == initial_vertices.size() and vertices.size() > 0:
-			check(vertices[0].distance_to(initial_vertices[0]) > 1.0, "rendered chassis follows the moving simulation")
+	check(car.view.mesh_instance.global_position.distance_to(initial_body_origin) > 1.0, "imported model follows simulated frame")
 	await RenderingServer.frame_post_draw
 	var image: Image = root.get_texture().get_image()
 	check(not image.is_empty(), "framebuffer is readable")

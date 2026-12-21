@@ -2,6 +2,7 @@ extends Node3D
 
 const CarView = preload("res://car_view.gd")
 const MobileControls = preload("res://mobile_controls.gd")
+const OrbitInput = preload("res://orbit_input.gd")
 const PORT := 24844
 const DISCOVERY_PORT := 24845
 const MAX_PLAYERS := 8
@@ -13,6 +14,12 @@ var controls := {}
 var lights := {}
 var headlights_on := false
 var first_person := false
+var camera_mode := 0 # chase, cockpit, hood, orbit
+var orbit_input: Control
+var orbit_yaw := 0.0
+var orbit_pitch := 0.3
+var orbit_distance := 7.0
+var camera_sensitivity := 1.0
 var inspecting := false
 var inspection_yaw := 0.0
 var inspection_pitch := 0.35
@@ -80,6 +87,7 @@ func load_settings() -> void:
 	var config := ConfigFile.new()
 	if config.load("user://settings.cfg") == OK:
 		physics_quality = clampi(int(config.get_value("game", "quality", 2)), 0, 3)
+		camera_sensitivity = clampf(float(config.get_value("game", "camera_sensitivity", 1.0)), 0.25, 3.0)
 		steering_sensitivity = clampf(float(config.get_value("game", "steering", 1.0)), 0.3, 2.0)
 		mobile_deadzone = clampf(float(config.get_value("mobile", "deadzone", 0.08)), 0.0, 0.45)
 		mobile_displacement = clampf(float(config.get_value("mobile", "displacement", 1.0)), 0.5, 1.5)
@@ -96,6 +104,7 @@ func save_settings() -> void:
 	var config := ConfigFile.new()
 	config.set_value("game", "quality", physics_quality)
 	config.set_value("game", "steering", steering_sensitivity)
+	config.set_value("game", "camera_sensitivity", camera_sensitivity)
 	config.set_value("mobile", "deadzone", mobile_deadzone)
 	config.set_value("mobile", "displacement", mobile_displacement)
 	config.set_value("mobile", "scale", mobile_scale)
@@ -326,7 +335,7 @@ func build_ui() -> void:
 	subtitle.text = "SOFT-BODY TEST ARENA"
 	column.add_child(subtitle)
 	var vehicle_select := OptionButton.new()
-	for label in ["STREET", "SPORT", "HEAVY"]:
+	for label in ["SEDAN · STANDARD PHYSICS", "SEDAN · SPORT PHYSICS", "SEDAN · HEAVY PHYSICS"]:
 		vehicle_select.add_item("VEHICLE: " + label)
 	vehicle_select.item_selected.connect(func(index: int): selected_vehicle = index)
 	column.add_child(vehicle_select)
@@ -380,6 +389,7 @@ func build_ui() -> void:
 	sensitivity.value = steering_sensitivity
 	sensitivity.value_changed.connect(set_steering_sensitivity)
 	column.add_child(sensitivity)
+	mobile_slider(column, "ORBIT CAMERA SENSITIVITY", 0.25, 3.0, camera_sensitivity, func(v: float): camera_sensitivity = v; save_settings())
 	if OS.has_feature("mobile"):
 		mobile_slider(column, "JOYSTICK DEADZONE", 0.0, 0.45, mobile_deadzone, func(v: float): mobile_deadzone = v; update_mobile_settings())
 		mobile_slider(column, "JOYSTICK TRAVEL", 0.5, 1.5, mobile_displacement, func(v: float): mobile_displacement = v; update_mobile_settings())
@@ -437,6 +447,12 @@ func build_ui() -> void:
 	mobile_controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mobile_controls.configure(mobile_deadzone, mobile_displacement, mobile_scale, mobile_opacity, mobile_layout)
 	mobile_controls.layout_changed.connect(save_mobile_layout)
+	orbit_input = OrbitInput.new()
+	layer.add_child(orbit_input)
+	orbit_input.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	orbit_input.mobile_controls = mobile_controls
+	orbit_input.rotated.connect(orbit_rotate)
+	orbit_input.zoomed.connect(orbit_zoom)
 	if OS.has_feature("mobile"):
 		var actions := HBoxContainer.new()
 		mobile_actions = actions
@@ -679,6 +695,8 @@ func leave_game() -> void:
 	mode = "menu"
 	paused = false
 	first_person = false
+	camera_mode = 0
+	if is_instance_valid(orbit_input): orbit_input.set_enabled(false)
 	inspecting = false
 	inspection_label.visible = false
 	headlights_on = false
@@ -750,6 +768,7 @@ func reset_local_car() -> void:
 func toggle_pause() -> void:
 	if mode == "menu": return
 	paused = not paused
+	if is_instance_valid(orbit_input): orbit_input.set_enabled(not paused and camera_mode == 3 and not inspecting)
 	pause_menu.visible = paused
 	for key in touch_controls: touch_controls[key] = false
 	if is_instance_valid(mobile_controls): mobile_controls.set_active(not paused and not inspecting and OS.has_feature("mobile"))
@@ -757,6 +776,7 @@ func toggle_pause() -> void:
 func toggle_inspection() -> void:
 	if mode == "menu": return
 	inspecting = not inspecting
+	if is_instance_valid(orbit_input): orbit_input.set_enabled(not inspecting and not paused and camera_mode == 3)
 	inspection_label.visible = inspecting
 	if inspecting:
 		first_person = false
@@ -764,10 +784,19 @@ func toggle_inspection() -> void:
 	if is_instance_valid(mobile_controls): mobile_controls.set_active(not inspecting and not paused and OS.has_feature("mobile"))
 	if cars.has(local_id): cars[local_id].view.set_cockpit(first_person)
 
+func orbit_rotate(relative: Vector2) -> void:
+	orbit_yaw -= relative.x * 0.006 * camera_sensitivity
+	orbit_pitch = clampf(orbit_pitch - relative.y * 0.006 * camera_sensitivity, -0.15, 1.25)
+
+func orbit_zoom(factor: float) -> void:
+	orbit_distance = clampf(orbit_distance * factor, 3.0, 18.0)
+
 func toggle_camera() -> void:
 	if mode == "menu": return
 	if inspecting: toggle_inspection()
-	first_person = not first_person
+	camera_mode = (camera_mode + 1) % 4
+	first_person = camera_mode == 1
+	if is_instance_valid(orbit_input): orbit_input.set_enabled(camera_mode == 3 and not paused)
 	if cars.has(local_id): cars[local_id].view.set_cockpit(first_person)
 
 func toggle_headlights() -> void:
@@ -848,7 +877,14 @@ func _process(delta: float) -> void:
 	var view = cars[local_id].view
 	var target: Vector3 = view.center()
 	var forward: Vector3 = view.forward()
-	var desired: Vector3 = view.cockpit_position() if first_person else target - forward * 8.0 + Vector3.UP * 4.2
+	var desired: Vector3 = target - forward * 8.0 + Vector3.UP * 4.2
+	if camera_mode == 1:
+		desired = view.cockpit_position()
+	elif camera_mode == 2:
+		desired = target + forward * 1.45 + Vector3.UP * 1.05
+	elif camera_mode == 3:
+		var offset := Vector3(sin(orbit_yaw) * cos(orbit_pitch), sin(orbit_pitch), -cos(orbit_yaw) * cos(orbit_pitch))
+		desired = target + Vector3.UP * 0.5 + offset * orbit_distance
 	if inspecting:
 		inspection_yaw += (float(Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(KEY_LEFT))) * delta * 1.5
 		inspection_pitch = clampf(inspection_pitch + (float(Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(KEY_DOWN))) * delta, 0.1, 1.2)
@@ -860,8 +896,14 @@ func _process(delta: float) -> void:
 		else:
 			label += "STRUCTURAL DAMAGE %d%%  ·  FAILED BEAMS %d / %d" % [int(cars[local_id].sim.damage() * 100), cars[local_id].sim.broken_beams(), cars[local_id].sim.beam_count()]
 		inspection_label.text = label
-	camera.position = desired if first_person else camera.position.lerp(desired, minf(delta * 4, 1.0))
-	var look_target: Vector3 = desired + forward * 15.0 if first_person else target + Vector3.UP * 0.6
+	if camera_mode == 3 or inspecting:
+		var focus: Vector3 = target + Vector3.UP * 0.6
+		var query := PhysicsRayQueryParameters3D.create(focus, desired)
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty(): desired = hit.position + hit.normal * 0.25
+		desired.y = maxf(desired.y, 0.35)
+	camera.position = desired if camera_mode in [1, 2] and not inspecting else camera.position.lerp(desired, minf(delta * 5, 1.0))
+	var look_target: Vector3 = desired + forward * 15.0 if camera_mode in [1, 2] and not inspecting else target + Vector3.UP * 0.6
 	if camera.position.distance_to(look_target) > 0.1:
 		var direction := (look_target - camera.position).normalized()
 		var up := Vector3.FORWARD if absf(direction.dot(Vector3.UP)) > 0.98 else Vector3.UP

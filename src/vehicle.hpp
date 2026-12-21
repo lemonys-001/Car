@@ -37,7 +37,9 @@ class VehiclePhysics {
         // Axes derived from the deformable frame, not an independent rigid transform.
         Vec3 forward=norm((body.nodes[2].position+body.nodes[3].position)-(body.nodes[0].position+body.nodes[1].position));
         forward.y=0; forward=norm(forward);
-        Vec3 right{forward.z,0,-forward.x};
+        // Driver-right for a +Z-facing vehicle is -X. Positive controls
+        // always mean driver-right, independent of the camera orientation.
+        Vec3 right{-forward.z,0,forward.x};
         // Rate-limited steering with lower road-wheel angle at speed. A
         // speed-dependent limit is applied symmetrically in forward/reverse.
         const double limit = 0.55 / (1.0 + std::abs(forward_speed()) * 0.035);
@@ -149,13 +151,14 @@ public:
         }
     }
     // Ackermann geometry: the inside wheel turns farther than the outside.
-    // i=2 is front-left and i=3 front-right; positive steering turns right.
+    // Node 2 (-X) is driver-right for a +Z-facing car; node 3 is left.
+    // Positive steering always denotes a driver-right turn.
     double steering_angle(int i) const {
         if (i < 2 || i > 3 || std::abs(steering_center) < 1e-8) return 0.0;
         const double half_width = variant == 1 ? 0.68 : (variant == 2 ? 0.84 : 0.72);
         const double half_length = variant == 1 ? 1.35 : (variant == 2 ? 1.65 : 1.45);
         const double radius = 2.0 * half_length / std::tan(std::abs(steering_center));
-        const bool inside = steering_center > 0 ? i == 3 : i == 2;
+        const bool inside = steering_center > 0 ? i == 2 : i == 3;
         const double wheel_radius = std::max(0.1, radius + (inside ? -1.0 : 1.0) * (half_width + 0.18));
         return std::copysign(std::min(0.60, std::atan(2.0 * half_length / wheel_radius)), steering_center);
     }

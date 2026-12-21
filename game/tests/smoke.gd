@@ -66,7 +66,7 @@ func run_tests() -> void:
 		scene.toggle_inspection()
 		check(not scene.inspecting and not scene.inspection_label.visible, "damage inspector closes")
 		scene.toggle_camera()
-		check(scene.first_person and not frame.view.mesh_instance.visible, "first-person camera toggle")
+		check(scene.first_person and frame.view.mesh_instance.visible, "first-person camera toggle")
 		scene.toggle_headlights()
 		check(frame.view.headlights, "headlights toggle")
 		scene.toggle_pause()
