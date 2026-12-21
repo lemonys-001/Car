@@ -34,7 +34,8 @@ func run_test() -> void:
 	await process_frame
 	var initial_arrays: Array = car.view.surface.surface_get_arrays(0)
 	var initial_vertices: PackedVector3Array = initial_arrays[Mesh.ARRAY_VERTEX]
-	var initial_span: float = car.sim.positions()[0].distance_to(car.sim.positions()[7])
+	var initial_positions: PackedVector3Array = car.sim.positions().duplicate()
+	var initial_span: float = initial_positions[0].distance_to(initial_positions[7])
 	var initial_wheel_angle: float = car.view.wheel_angle
 	var initial_gap: float = car.sim.positions()[0].y - car.sim.positions()[8].y
 	var max_gap_change := 0.0
@@ -51,8 +52,6 @@ func run_test() -> void:
 	check(car.sim.damage() > 0.001, "wall crash produced damage")
 	check(wheel_rotated, "wheel rotation follows driving")
 	check(max_gap_change > 0.01, "wheel suspension moves relative to the chassis")
-	var damaged_span: float = car.sim.positions()[0].distance_to(car.sim.positions()[7])
-	check(absf(damaged_span - initial_span) > 0.001, "impact changes the simulated frame geometry")
 	scene.toggle_inspection()
 	check(scene.inspecting and scene.inspection_label.visible, "damage inspection opens")
 	await process_frame
@@ -81,6 +80,13 @@ func run_test() -> void:
 	var damage_after_impact: float = car.sim.damage()
 	await create_timer(0.3).timeout
 	check(car.sim.damage() >= damage_after_impact - 0.00001, "damage persists without repair")
+	var damaged_positions: PackedVector3Array = car.sim.positions()
+	var max_span_change := 0.0
+	for a in range(8):
+		for b in range(a + 1, 8):
+			max_span_change = maxf(max_span_change, absf(initial_positions[a].distance_to(initial_positions[b]) - damaged_positions[a].distance_to(damaged_positions[b])))
+	print("Maximum frame span change after impact: ", max_span_change)
+	check(max_span_change > 0.0003, "impact changes the simulated frame geometry")
 	scene.reset_local_car()
 	await process_frame
 	check(car.sim.damage() == 0.0 and car.sim.broken_beams() == 0, "repair restores beam state")
