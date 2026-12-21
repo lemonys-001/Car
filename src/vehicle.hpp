@@ -11,6 +11,7 @@ class VehiclePhysics {
     double drive = 0;
     double brake = 0;
     double accumulator = 0;
+    double damage_high_water = 0;
     double fixed_step = 1.0 / 500.0;
     int variant = 0;
     int map = 0;
@@ -187,11 +188,16 @@ class VehiclePhysics {
             n.position += normal*d[face]; double v=dot(n.velocity,normal);
             if(v<0) n.velocity += normal*(-1.05*v);
         }
+        // A damaged beam may plastically bend back under a later load. Keep
+        // the reported damage history until repair rather than claiming the
+        // vehicle healed merely because a rest length moved closer to its
+        // original value. The geometry still follows the live solver nodes.
+        damage_high_water=std::max(damage_high_water,current_damage());
     }
 public:
     VehiclePhysics() { reset(Vec3{}); }
     void reset(Vec3 origin) {
-        body=SoftBody{}; accumulator=0;
+        body=SoftBody{}; accumulator=0; damage_high_water=0;
         steer=0; steering_center=0; drive=0; brake=0;
         // Variants differ in dimensions, mass, spring tuning and motor force.
         const double half_width = variant == 1 ? 0.68 : (variant == 2 ? 0.84 : 0.72);
@@ -280,6 +286,7 @@ public:
         return count;
     }
     int beam_count() const { return static_cast<int>(body.beams.size()); }
-    double damage() const { double total=0; for(auto &b:body.beams) total+=b.broken?1:std::min(1.0,std::abs(b.rest_length/b.original_length-1.0)*4); return body.beams.empty()?0:total/body.beams.size(); }
+    double current_damage() const { double total=0; for(const auto &b:body.beams) total+=b.broken?1:std::min(1.0,std::abs(b.rest_length/b.original_length-1.0)*4); return body.beams.empty()?0:total/body.beams.size(); }
+    double damage() const { return std::max(damage_high_water,current_damage()); }
 };
 } // namespace flexdrive

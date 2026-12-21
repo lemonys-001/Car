@@ -164,7 +164,12 @@ int main() {
     for (int i=0;i<180;++i) persistent.advance(1.0/60);
     const double impact_damage=persistent.damage();
     assert(impact_damage > 0.01);
-    for (int i=0;i<180;++i) persistent.advance(1.0/60);
+    double damage_history=impact_damage;
+    for (int i=0;i<180;++i) {
+        persistent.advance(1.0/60);
+        assert(persistent.damage() >= damage_history - 1e-10);
+        damage_history=persistent.damage();
+    }
     assert(persistent.damage() >= impact_damage - 1e-10);
     persistent.reset({0,0,-8});
     assert(persistent.damage() == 0 && persistent.broken_beams() == 0);
