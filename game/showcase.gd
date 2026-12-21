@@ -11,6 +11,9 @@ var auto_rotation := true
 func _ready() -> void:
 	stretch = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	gui_input.connect(handle_input)
+	# Dedicated/headless servers have no renderer and need no preview world.
+	if DisplayServer.get_name() == "headless": return
 	var viewport := SubViewport.new()
 	viewport.name = "ShowcaseViewport"
 	viewport.own_world_3d = true
@@ -61,7 +64,6 @@ func _ready() -> void:
 			model = resource.instantiate() as Node3D
 			model.name = "SedanPreview"
 			preview_root.add_child(model)
-	gui_input.connect(handle_input)
 
 func handle_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
