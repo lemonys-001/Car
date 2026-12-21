@@ -13,7 +13,7 @@ var lights := {}
 var headlights_on := false
 var first_person := false
 var inspecting := false
-var inspection_yaw := -1.9
+var inspection_yaw := -2.3
 var inspection_pitch := 0.35
 var inspection_distance := 4.5
 var inspection_label: Label

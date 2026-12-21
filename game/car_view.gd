@@ -35,6 +35,7 @@ func _ready() -> void:
 		if prepared_parts.is_empty(): prepare_sedan()
 		for part in prepared_parts:
 			var instance := MeshInstance3D.new()
+			instance.name = String(part.name)
 			instance.mesh = part.mesh
 			if part.wheel >= 0:
 				wheel_instances[part.wheel].add_child(instance)

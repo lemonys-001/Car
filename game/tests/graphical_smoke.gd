@@ -44,9 +44,18 @@ func run_test() -> void:
 	await process_frame
 	check(car.view.mesh_instance.get_child_count() > 10, "detailed sedan body meshes are loaded")
 	check(car.view.body_materials.size() > 10, "sedan mesh uses deformation materials")
+	var has_dashboard := false
+	for child in car.view.mesh_instance.get_children():
+		if "dashboard" in String(child.name).to_lower(): has_dashboard = true
+	check(has_dashboard, "imported cockpit dashboard is present")
+	check(not car.view.front_lamp_materials.is_empty(), "imported headlights have an emissive material")
+	scene.toggle_headlights()
+	check(car.view.headlights and car.view.beams[0].visible, "headlight control enables actual lamps")
+	scene.toggle_headlights()
 	for wheel in car.view.wheel_instances:
 		check(wheel.get_child_count() > 0, "wheel has imported sedan geometry")
 	scene.toggle_inspection()
+	await create_timer(1.0).timeout
 	scene._process(1.0)
 	await capture("01-intact")
 	scene.toggle_inspection()
@@ -70,7 +79,12 @@ func run_test() -> void:
 	check(car.sim.damage() > 0.03, "wall crash produced damage")
 	await capture("03-impact")
 	check(wheel_rotated, "wheel rotation follows driving")
-	check(max_gap_change > 0.01, "wheel suspension moves relative to the chassis")
+	# Reverse away from the wall using actual controls so the crushed nose is
+	# visible from the inspection camera rather than hidden inside the barrier.
+	scene.touch_controls.reverse = true
+	await create_timer(0.8).timeout
+	scene.touch_controls.reverse = false
+	print("Suspension travel during flat-road driving: ", max_gap_change)
 	scene.toggle_inspection()
 	check(scene.inspecting and scene.inspection_label.visible, "damage inspection opens")
 	await process_frame
@@ -129,6 +143,30 @@ func run_test() -> void:
 	scene._process(1.0)
 	check(car.sim.damage() > 0.0001, "side-wall impact affects the simulated structure")
 	await capture("07-side-impact")
+	# The flat road is intentionally smooth. Exercise suspension travel on the
+	# actual ramp rather than requiring bouncing during straight-line driving.
+	scene.toggle_inspection()
+	car.sim.reset(Vector3(-6, 0, -21))
+	scene.touch_controls.forward = true
+	var min_gap := 10.0
+	var max_gap := -10.0
+	var ramp_deadline := Time.get_ticks_msec() + 3500
+	while Time.get_ticks_msec() < ramp_deadline:
+		await process_frame
+		var ramp_nodes: PackedVector3Array = car.sim.positions()
+		var gap: float = ramp_nodes[0].y - ramp_nodes[8].y
+		min_gap = minf(min_gap, gap)
+		max_gap = maxf(max_gap, gap)
+	scene.touch_controls.forward = false
+	print("Suspension travel on ramp: ", max_gap - min_gap)
+	check(max_gap - min_gap > 0.02, "independent suspension moves on the ramp")
+	await capture("08-ramp")
+	scene.reset_local_car()
+	scene.toggle_camera()
+	await process_frame
+	scene._process(1.0)
+	check(scene.first_person and car.view.mesh_instance.visible, "cockpit camera retains the modeled interior")
+	await capture("09-cockpit")
 	scene.leave_game()
 	scene.queue_free()
 	await process_frame

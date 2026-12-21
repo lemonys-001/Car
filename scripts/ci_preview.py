@@ -4,7 +4,7 @@ import io
 from pathlib import Path
 from PIL import Image
 
-for name in ("01-intact", "04-inspection"):
+for name in ("01-intact", "04-inspection", "09-cockpit"):
     path = Path("dist/qa") / (name + ".png")
     if not path.exists():
         continue
