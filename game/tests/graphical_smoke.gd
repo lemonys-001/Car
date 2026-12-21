@@ -103,8 +103,20 @@ func run_test() -> void:
 	# Render the actual landscape touch overlay on the desktop renderer; this
 	# is not represented as an Android device or touchscreen verification.
 	scene.mobile_controls.set_active(true)
+	# Measure over the entire drive, including these manually advanced ticks.
+	# On fast runners the car may already hit the wall before the later
+	# frame-driven loop starts; sampling only that loop made it vacuous.
+	var initial_wheel_angle: float = car.view.wheel_angle
+	var initial_gap: float = car.sim.positions()[0].y - car.sim.positions()[8].y
+	var max_gap_change := 0.0
+	var wheel_rotated := false
 	scene.touch_controls.forward = true
-	for i in 75: scene._physics_process(1.0 / 60.0)
+	for i in 75:
+		scene._physics_process(1.0 / 60.0)
+		car.view._process(1.0 / 60.0)
+		var positions: PackedVector3Array = car.sim.positions()
+		max_gap_change = maxf(max_gap_change, absf(positions[0].y - positions[8].y - initial_gap))
+		wheel_rotated = wheel_rotated or absf(car.view.wheel_angle - initial_wheel_angle) > 0.05
 	car.view._process(0.1)
 	scene._process(0.1)
 	await capture("06-simulated-mobile-landscape")
@@ -112,10 +124,6 @@ func run_test() -> void:
 	scene.mobile_controls.set_active(false)
 	var initial_positions: PackedVector3Array = car.sim.positions().duplicate()
 	var initial_span: float = initial_positions[0].distance_to(initial_positions[7])
-	var initial_wheel_angle: float = car.view.wheel_angle
-	var initial_gap: float = car.sim.positions()[0].y - car.sim.positions()[8].y
-	var max_gap_change := 0.0
-	var wheel_rotated := false
 	scene.touch_controls.forward = true
 	var deadline := Time.get_ticks_msec() + 12000
 	while car.sim.damage() <= 0.025 and Time.get_ticks_msec() < deadline:
