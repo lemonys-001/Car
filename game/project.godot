@@ -11,6 +11,7 @@ window/handheld/orientation=4
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/screen_space_aa=1
 textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.54, 0.71, 0.81, 1)
 [physics]

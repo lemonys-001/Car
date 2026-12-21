@@ -1,6 +1,10 @@
 extends Node3D
 
 const CarView = preload("res://car_view.gd")
+const MobileControls = preload("res://mobile_controls.gd")
+const OrbitInput = preload("res://orbit_input.gd")
+const ShowcaseMenu = preload("res://showcase_menu.gd")
+const DrivingHUD = preload("res://driving_hud.gd")
 const PORT := 24844
 const DISCOVERY_PORT := 24845
 const MAX_PLAYERS := 8
@@ -12,6 +16,12 @@ var controls := {}
 var lights := {}
 var headlights_on := false
 var first_person := false
+var camera_mode := 0 # chase, cockpit, hood, orbit
+var orbit_input: Control
+var orbit_yaw := 0.0
+var orbit_pitch := 0.3
+var orbit_distance := 7.0
+var camera_sensitivity := 1.0
 var inspecting := false
 var inspection_yaw := 0.0
 var inspection_pitch := 0.35
@@ -21,7 +31,13 @@ var inspection_button: Button
 var paused := false
 var pause_menu: Control
 var pause_button: Button
-var touch_ui: Control
+var mobile_controls: Control
+var mobile_deadzone := 0.08
+var mobile_displacement := 1.0
+var mobile_scale := 1.0
+var mobile_opacity := 0.78
+var mobile_layout := {}
+var mobile_actions: Control
 var interface_theme: Theme
 var engine_player: AudioStreamPlayer
 var engine_playback: AudioStreamGeneratorPlayback
@@ -38,11 +54,14 @@ var map_root: Node3D
 var map_select: OptionButton
 var vehicle_kinds := {}
 var sun: DirectionalLight3D
+var world_environment: WorldEnvironment
+var sky_material: ProceduralSkyMaterial
+var lighting_preset := 0
 var last_input := {}
 var local_controls := Vector3.ZERO # steer, throttle, brake
 var touch_controls := {"left": false, "right": false, "forward": false, "reverse": false, "brake": false}
 var camera: Camera3D
-var hud: Label
+var hud: Control
 var status_label: Label
 var menu: Control
 var address: LineEdit
@@ -72,8 +91,16 @@ func _exit_tree() -> void:
 func load_settings() -> void:
 	var config := ConfigFile.new()
 	if config.load("user://settings.cfg") == OK:
+		lighting_preset = clampi(int(config.get_value("game", "lighting", 0)), 0, 1)
 		physics_quality = clampi(int(config.get_value("game", "quality", 2)), 0, 3)
+		camera_sensitivity = clampf(float(config.get_value("game", "camera_sensitivity", 1.0)), 0.25, 3.0)
 		steering_sensitivity = clampf(float(config.get_value("game", "steering", 1.0)), 0.3, 2.0)
+		mobile_deadzone = clampf(float(config.get_value("mobile", "deadzone", 0.08)), 0.0, 0.45)
+		mobile_displacement = clampf(float(config.get_value("mobile", "displacement", 1.0)), 0.5, 1.5)
+		mobile_scale = clampf(float(config.get_value("mobile", "scale", 1.0)), 0.7, 1.3)
+		mobile_opacity = clampf(float(config.get_value("mobile", "opacity", 0.78)), 0.25, 1.0)
+		var saved_layout = config.get_value("mobile", "layout", {})
+		if saved_layout is Dictionary: mobile_layout = saved_layout
 		audio_volume = clampf(float(config.get_value("game", "volume", 0.125)), 0.0, 1.0)
 		frame_limit = int(config.get_value("game", "fps", 60))
 		if frame_limit not in [0, 30, 60]: frame_limit = 60
@@ -82,7 +109,14 @@ func load_settings() -> void:
 func save_settings() -> void:
 	var config := ConfigFile.new()
 	config.set_value("game", "quality", physics_quality)
+	config.set_value("game", "lighting", lighting_preset)
 	config.set_value("game", "steering", steering_sensitivity)
+	config.set_value("game", "camera_sensitivity", camera_sensitivity)
+	config.set_value("mobile", "deadzone", mobile_deadzone)
+	config.set_value("mobile", "displacement", mobile_displacement)
+	config.set_value("mobile", "scale", mobile_scale)
+	config.set_value("mobile", "opacity", mobile_opacity)
+	config.set_value("mobile", "layout", mobile_layout)
 	config.set_value("game", "volume", audio_volume)
 	config.set_value("game", "fps", frame_limit)
 	var error := config.save("user://settings.cfg")
@@ -91,6 +125,33 @@ func save_settings() -> void:
 func set_steering_sensitivity(value: float) -> void:
 	steering_sensitivity = clampf(value, 0.3, 2.0)
 	save_settings()
+
+func update_mobile_settings() -> void:
+	if is_instance_valid(mobile_controls):
+		mobile_controls.configure(mobile_deadzone, mobile_displacement, mobile_scale, mobile_opacity, mobile_layout)
+	save_settings()
+
+func save_mobile_layout(value: Dictionary) -> void:
+	mobile_layout = value.duplicate()
+	save_settings()
+
+func toggle_mobile_layout() -> void:
+	if not is_instance_valid(mobile_controls) or not mobile_controls.active: return
+	mobile_controls.set_editing(not mobile_controls.editing)
+	if is_instance_valid(orbit_input): orbit_input.set_enabled(camera_mode == 3 and not mobile_controls.editing)
+	if not mobile_controls.editing: save_mobile_layout(mobile_controls.layout)
+
+func mobile_slider(column: VBoxContainer, title: String, lo: float, hi: float, value: float, callback: Callable) -> void:
+	var caption := Label.new()
+	caption.text = title
+	column.add_child(caption)
+	var slider := HSlider.new()
+	slider.min_value = lo
+	slider.max_value = hi
+	slider.step = 0.05
+	slider.value = value
+	slider.value_changed.connect(callback)
+	column.add_child(slider)
 
 func set_audio_volume(value: float) -> void:
 	audio_volume = clampf(value, 0.0, 1.0)
@@ -119,20 +180,38 @@ func box(pos: Vector3, size: Vector3, color: Color, angle := 0.0) -> void:
 	instance.rotation.x = angle
 	map_root.add_child(instance)
 
+# Camera-only colliders mirror native arena obstacles. They do not replace or
+# participate in the native soft-body collision solver.
+func camera_blocker(pos: Vector3, extent: Vector3, angle := 0.0) -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = 128
+	body.collision_mask = 0
+	body.position = pos
+	body.rotation.x = angle
+	var shape := CollisionShape3D.new()
+	var box_shape := BoxShape3D.new()
+	box_shape.size = extent
+	shape.shape = box_shape
+	body.add_child(shape)
+	map_root.add_child(body)
+
 func build_world() -> void:
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55, -35, 0)
 	sun.shadow_enabled = physics_quality >= 2
 	add_child(sun)
-	var environment := WorldEnvironment.new()
+	world_environment = WorldEnvironment.new()
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.55, 0.72, 0.83)
+	var sky := Sky.new()
+	sky_material = ProceduralSkyMaterial.new()
+	sky.sky_material = sky_material
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.72, 0.78, 0.85)
-	env.ambient_light_energy = 0.8
-	environment.environment = env
-	add_child(environment)
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	world_environment.environment = env
+	add_child(world_environment)
+	apply_lighting(lighting_preset)
 	rebuild_map(0)
 	camera = Camera3D.new()
 	camera.current = true
@@ -140,6 +219,35 @@ func build_world() -> void:
 	camera.position = Vector3(0, 7, -12)
 	add_child(camera)
 	camera.look_at(Vector3.ZERO)
+
+func apply_lighting(index: int) -> void:
+	lighting_preset = clampi(index, 0, 1)
+	if not is_instance_valid(world_environment) or sky_material == null: return
+	var env := world_environment.environment
+	if lighting_preset == 0:
+		sky_material.sky_top_color = Color(0.15, 0.32, 0.57)
+		sky_material.sky_horizon_color = Color(0.67, 0.78, 0.85)
+		sky_material.ground_bottom_color = Color(0.17, 0.20, 0.19)
+		sky_material.ground_horizon_color = Color(0.53, 0.62, 0.65)
+		env.ambient_light_color = Color(0.72, 0.79, 0.88)
+		env.ambient_light_energy = 0.75
+		env.fog_light_color = Color(0.67, 0.76, 0.82)
+		env.fog_density = 0.0025
+		sun.light_color = Color(1.0, 0.94, 0.82)
+		sun.light_energy = 1.15
+	else:
+		sky_material.sky_top_color = Color(0.30, 0.36, 0.43)
+		sky_material.sky_horizon_color = Color(0.67, 0.70, 0.72)
+		sky_material.ground_bottom_color = Color(0.20, 0.21, 0.21)
+		sky_material.ground_horizon_color = Color(0.55, 0.57, 0.57)
+		env.ambient_light_color = Color(0.73, 0.76, 0.79)
+		env.ambient_light_energy = 0.9
+		env.fog_light_color = Color(0.63, 0.68, 0.72)
+		env.fog_density = 0.004
+		sun.light_color = Color(0.82, 0.88, 0.95)
+		sun.light_energy = 0.65
+	env.fog_enabled = physics_quality >= 1
+	save_settings()
 
 func terrain_height(x: float, z: float) -> float:
 	return 0.6 + 0.45 * sin(x * 0.12) * cos(z * 0.13)
@@ -188,6 +296,15 @@ func rebuild_map(kind: int) -> void:
 	map_root = Node3D.new()
 	add_child(map_root)
 	if selected_map == 0:
+		camera_blocker(Vector3(0, -0.1, 0), Vector3(160, 0.2, 160))
+		camera_blocker(Vector3(0, 2, 24.5), Vector3(8, 4, 1))
+		camera_blocker(Vector3(-15, 1.5, 10), Vector3(2, 3, 6))
+		camera_blocker(Vector3(14, 1.5, -7), Vector3(2, 3, 6))
+		camera_blocker(Vector3(-6, 0.9, -15), Vector3(8, 0.2, 10.2), -atan(0.2))
+		camera_blocker(Vector3(-6, 1.9, -6.5), Vector3(8, 0.2, 7))
+		for side in [-1, 1]:
+			camera_blocker(Vector3(side * 78, 0.5, 0), Vector3(0.5, 1, 156))
+			camera_blocker(Vector3(0, 0.5, side * 78), Vector3(156, 1, 0.5))
 		box(Vector3(0, -0.12, 0), Vector3(160, 0.2, 160), Color(0.28, 0.38, 0.27))
 		box(Vector3(0, -0.01, 0), Vector3(14, 0.025, 150), Color(0.19, 0.21, 0.23))
 		box(Vector3(0, 0.005, 0), Vector3(150, 0.02, 14), Color(0.19, 0.21, 0.23))
@@ -198,6 +315,7 @@ func rebuild_map(kind: int) -> void:
 		box(Vector3(14, 1.5, -7), Vector3(2, 3, 6), Color(0.67, 0.35, 0.25))
 		# Ramp collision is handled by the native simulation.
 		box(Vector3(-6, 0.9, -15), Vector3(8, 0.2, 10.2), Color(0.43, 0.45, 0.45), -atan(0.2))
+		box(Vector3(-6, 1.9, -6.5), Vector3(8, 0.2, 7), Color(0.43, 0.45, 0.45))
 		for n in [-1, 1]:
 			box(Vector3(n * 78, 0.5, 0), Vector3(0.5, 1, 156), Color(0.72, 0.7, 0.62))
 			box(Vector3(0, 0.5, n * 78), Vector3(156, 1, 0.5), Color(0.72, 0.7, 0.62))
@@ -254,109 +372,11 @@ func build_ui() -> void:
 	interface_theme = make_theme()
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	menu = Control.new()
+	menu = ShowcaseMenu.new()
 	menu.theme = interface_theme
-	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(menu)
-	var backdrop := ColorRect.new()
-	backdrop.color = Color(0.02, 0.04, 0.06, 0.78)
-	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	menu.add_child(backdrop)
-	var scroller := ScrollContainer.new()
-	scroller.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scroller.offset_left = 30
-	scroller.offset_top = 20
-	scroller.offset_right = -600
-	scroller.offset_bottom = -20
-	scroller.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	menu.add_child(scroller)
-	var column := VBoxContainer.new()
-	column.custom_minimum_size.x = 510
-	column.add_theme_constant_override("separation", 10)
-	scroller.add_child(column)
-	var title := Label.new()
-	title.text = "FLEXDRIVE"
-	title.add_theme_font_size_override("font_size", 40)
-	column.add_child(title)
-	var subtitle := Label.new()
-	subtitle.text = "SOFT-BODY TEST ARENA"
-	column.add_child(subtitle)
-	var vehicle_select := OptionButton.new()
-	for label in ["STREET", "SPORT", "HEAVY"]:
-		vehicle_select.add_item("VEHICLE: " + label)
-	vehicle_select.item_selected.connect(func(index: int): selected_vehicle = index)
-	column.add_child(vehicle_select)
-	map_select = OptionButton.new()
-	map_select.add_item("MAP: TEST ARENA")
-	map_select.add_item("MAP: OFF ROAD")
-	map_select.item_selected.connect(select_map)
-	column.add_child(map_select)
-	button(column, "DRIVE SOLO", start_solo)
-	var limit_row := HBoxContainer.new()
-	var limit_label := Label.new()
-	limit_label.text = "MAX PLAYERS"
-	limit_row.add_child(limit_label)
-	var limit := SpinBox.new()
-	limit.min_value = 2
-	limit.max_value = MAX_PLAYERS
-	limit.value = player_limit
-	limit.value_changed.connect(func(value: float): player_limit = int(value))
-	limit_row.add_child(limit)
-	column.add_child(limit_row)
-	button(column, "HOST LAN", host_game)
-	address = LineEdit.new()
-	address.placeholder_text = "Host IP address"
-	address.text = "127.0.0.1"
-	address.custom_minimum_size = Vector2(200, 44)
-	var connection_row := HBoxContainer.new()
-	connection_row.add_child(address)
-	port_input = SpinBox.new()
-	port_input.min_value = 1024
-	port_input.max_value = 65535
-	port_input.value = game_port
-	port_input.custom_minimum_size = Vector2(110, 44)
-	port_input.value_changed.connect(func(value: float): game_port = int(value))
-	connection_row.add_child(port_input)
-	column.add_child(connection_row)
-	button(column, "JOIN LAN", join_game)
-	button(column, "DISCOVER LAN", discover_games)
-	var quality := OptionButton.new()
-	for label in ["LOW", "MEDIUM", "HIGH", "ULTRA"]:
-		quality.add_item("QUALITY: " + label)
-	quality.select(physics_quality)
-	quality.item_selected.connect(set_quality)
-	column.add_child(quality)
-	var sensitivity_label := Label.new()
-	sensitivity_label.text = "STEERING SENSITIVITY"
-	column.add_child(sensitivity_label)
-	var sensitivity := HSlider.new()
-	sensitivity.min_value = 0.3
-	sensitivity.max_value = 2.0
-	sensitivity.step = 0.05
-	sensitivity.value = steering_sensitivity
-	sensitivity.value_changed.connect(set_steering_sensitivity)
-	column.add_child(sensitivity)
-	var volume_label := Label.new()
-	volume_label.text = "AUDIO VOLUME"
-	column.add_child(volume_label)
-	var volume := HSlider.new()
-	volume.min_value = 0.0
-	volume.max_value = 1.0
-	volume.step = 0.025
-	volume.value = audio_volume
-	volume.value_changed.connect(set_audio_volume)
-	column.add_child(volume)
-	var fps := OptionButton.new()
-	for label in ["FRAME LIMIT: 30 FPS", "FRAME LIMIT: 60 FPS", "FRAME LIMIT: UNLIMITED"]: fps.add_item(label)
-	fps.select(0 if frame_limit == 30 else (1 if frame_limit == 60 else 2))
-	fps.item_selected.connect(set_frame_limit)
-	column.add_child(fps)
-	status_label = Label.new()
-	status_label.text = "W/S DRIVE   A/D STEER   SPACE BRAKE\nR REPAIR   C CAMERA   H LIGHTS   I INSPECT   ESC PAUSE"
-	column.add_child(status_label)
-	hud = Label.new()
-	hud.position = Vector2(24, 18)
-	hud.add_theme_font_size_override("font_size", 20)
+	menu.build(self)
+	hud = DrivingHUD.new()
 	hud.visible = false
 	layer.add_child(hud)
 	inspection_label = Label.new()
@@ -382,37 +402,36 @@ func build_ui() -> void:
 	leave.size = Vector2(100, 45)
 	leave.pressed.connect(toggle_pause)
 	layer.add_child(leave)
+	mobile_controls = MobileControls.new()
+	mobile_controls.visible = false
+	layer.add_child(mobile_controls)
+	mobile_controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mobile_controls.configure(mobile_deadzone, mobile_displacement, mobile_scale, mobile_opacity, mobile_layout)
+	mobile_controls.layout_changed.connect(save_mobile_layout)
+	orbit_input = OrbitInput.new()
+	layer.add_child(orbit_input)
+	orbit_input.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	orbit_input.mobile_controls = mobile_controls
+	orbit_input.rotated.connect(orbit_rotate)
+	orbit_input.zoomed.connect(orbit_zoom)
 	if OS.has_feature("mobile"):
-		var bottom := Control.new()
-		touch_ui = bottom
-		bottom.theme = interface_theme
-		bottom.visible = false
-		bottom.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		layer.add_child(bottom)
-		make_touch(bottom, "◀", "left", Vector2(24, -115), false)
-		make_touch(bottom, "▶", "right", Vector2(130, -115), false)
-		make_touch(bottom, "REV", "reverse", Vector2(-330, -115), true)
-		make_touch(bottom, "BRAKE", "brake", Vector2(-224, -115), true)
-		make_touch(bottom, "GO", "forward", Vector2(-118, -115), true)
-		var reset := Button.new()
-		reset.text = "RESET"
-		reset.position = Vector2(24, 80)
-		reset.size = Vector2(100, 48)
-		reset.pressed.connect(reset_local_car)
-		bottom.add_child(reset)
-		var camera_button := Button.new()
-		camera_button.text = "CAMERA"
-		camera_button.position = Vector2(130, 80)
-		camera_button.size = Vector2(100, 48)
-		camera_button.pressed.connect(toggle_camera)
-		bottom.add_child(camera_button)
-		var light_button := Button.new()
-		light_button.text = "LIGHTS"
-		light_button.position = Vector2(236, 80)
-		light_button.size = Vector2(100, 48)
-		light_button.pressed.connect(toggle_headlights)
-		bottom.add_child(light_button)
+		var actions := HBoxContainer.new()
+		mobile_actions = actions
+		actions.theme = interface_theme
+		actions.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		actions.offset_left = -540
+		actions.offset_right = -24
+		actions.offset_top = 24
+		actions.offset_bottom = 68
+		actions.add_theme_constant_override("separation", 6)
+		actions.visible = false
+		layer.add_child(actions)
+		for spec in [["CAM", toggle_camera], ["REPAIR", reset_local_car], ["LIGHTS", toggle_headlights], ["INSPECT", toggle_inspection], ["LAYOUT", toggle_mobile_layout], ["PAUSE", toggle_pause]]:
+			var action_button := Button.new()
+			action_button.text = spec[0]
+			action_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			action_button.pressed.connect(spec[1])
+			actions.add_child(action_button)
 	pause_menu = Control.new()
 	pause_menu.theme = interface_theme
 	pause_menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -434,6 +453,19 @@ func build_ui() -> void:
 	button(pause_column, "RESET & REPAIR", reset_local_car)
 	button(pause_column, "SWITCH CAMERA", toggle_camera)
 	button(pause_column, "HEADLIGHTS", toggle_headlights)
+	var pause_settings := VBoxContainer.new()
+	pause_settings.visible = false
+	pause_settings.add_theme_constant_override("separation", 8)
+	button(pause_column, "SETTINGS", func(): pause_settings.visible = not pause_settings.visible)
+	pause_column.add_child(pause_settings)
+	pause_settings.custom_minimum_size.x = 300
+	var pause_quality := OptionButton.new()
+	for label in ["QUALITY: LOW", "QUALITY: MEDIUM", "QUALITY: HIGH", "QUALITY: ULTRA"]: pause_quality.add_item(label)
+	pause_quality.select(physics_quality)
+	pause_quality.item_selected.connect(set_quality)
+	pause_settings.add_child(pause_quality)
+	mobile_slider(pause_settings, "AUDIO VOLUME", 0.0, 1.0, audio_volume, set_audio_volume)
+	mobile_slider(pause_settings, "STEERING SENSITIVITY", 0.3, 2.0, steering_sensitivity, set_steering_sensitivity)
 	button(pause_column, "LEAVE SESSION", leave_game)
 
 func build_audio() -> void:
@@ -469,19 +501,10 @@ func fill_audio(_delta: float) -> void:
 		samples[i] = Vector2(sample, sample)
 	engine_playback.push_buffer(samples)
 
-func make_touch(parent: Control, text: String, action: String, offset: Vector2, right: bool) -> void:
-	var b := Button.new()
-	b.text = text
-	b.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT if right else Control.PRESET_BOTTOM_LEFT)
-	b.position = offset
-	b.size = Vector2(92, 90)
-	b.button_down.connect(func(): touch_controls[action] = true)
-	b.button_up.connect(func(): touch_controls[action] = false)
-	parent.add_child(b)
-
 func set_quality(level: int) -> void:
 	physics_quality = clampi(level, 0, 3)
 	sun.shadow_enabled = physics_quality >= 2
+	if is_instance_valid(world_environment): world_environment.environment.fog_enabled = physics_quality >= 1
 	save_settings()
 	for car in cars.values():
 		if car.sim != null:
@@ -517,9 +540,10 @@ func extension_available() -> bool:
 	return false
 
 func set_driving_ui(visible_now: bool) -> void:
-	pause_button.visible = visible_now
-	inspection_button.visible = visible_now
-	if is_instance_valid(touch_ui): touch_ui.visible = visible_now
+	pause_button.visible = visible_now and not OS.has_feature("mobile")
+	inspection_button.visible = visible_now and not OS.has_feature("mobile")
+	if is_instance_valid(mobile_actions): mobile_actions.visible = visible_now
+	if is_instance_valid(mobile_controls): mobile_controls.set_active(visible_now and OS.has_feature("mobile"))
 
 func start_solo() -> void:
 	if not extension_available(): return
@@ -646,6 +670,8 @@ func leave_game() -> void:
 	mode = "menu"
 	paused = false
 	first_person = false
+	camera_mode = 0
+	if is_instance_valid(orbit_input): orbit_input.set_enabled(false)
 	inspecting = false
 	inspection_label.visible = false
 	headlights_on = false
@@ -656,6 +682,7 @@ func leave_game() -> void:
 	hud.visible = false
 	set_driving_ui(false)
 	for key in touch_controls: touch_controls[key] = false
+	if is_instance_valid(mobile_controls): mobile_controls.set_active(false)
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
 func send_controls(v: Vector3) -> void:
@@ -673,12 +700,13 @@ func receive_snapshot(states: Dictionary, world_map: int) -> void:
 		if not cars.has(id): create_car(id)
 		if cars.has(id):
 			var s: Array = states[id]
-			if s.size() == 9 and s[0] is PackedVector3Array and s[3] is PackedVector3Array and s[4] is Vector3:
+			if s.size() == 10 and s[0] is PackedVector3Array and s[3] is PackedVector3Array and s[4] is Vector3 and s[9] is Vector2:
 				cars[id].view.set_state(s[0], false, s[3])
-				cars[id].view.steering = s[4].x
+				cars[id].view.steering_angles = s[9]
 				cars[id].view.set_variant(int(s[5]))
 				cars[id].speed = s[1]
 				cars[id].damage = s[2]
+				cars[id].view.set_damage(float(s[2]))
 				cars[id].rpm = s[6]
 				cars[id].gear = s[7]
 				lights[id] = bool(s[8])
@@ -716,22 +744,35 @@ func reset_local_car() -> void:
 func toggle_pause() -> void:
 	if mode == "menu": return
 	paused = not paused
+	if is_instance_valid(orbit_input): orbit_input.set_enabled(not paused and camera_mode == 3 and not inspecting)
 	pause_menu.visible = paused
 	for key in touch_controls: touch_controls[key] = false
+	if is_instance_valid(mobile_controls): mobile_controls.set_active(not paused and not inspecting and OS.has_feature("mobile"))
 
 func toggle_inspection() -> void:
 	if mode == "menu": return
 	inspecting = not inspecting
+	if is_instance_valid(orbit_input): orbit_input.set_enabled(not inspecting and not paused and camera_mode == 3)
 	inspection_label.visible = inspecting
 	if inspecting:
 		first_person = false
 		for key in touch_controls: touch_controls[key] = false
+	if is_instance_valid(mobile_controls): mobile_controls.set_active(not inspecting and not paused and OS.has_feature("mobile"))
 	if cars.has(local_id): cars[local_id].view.set_cockpit(first_person)
+
+func orbit_rotate(relative: Vector2) -> void:
+	orbit_yaw -= relative.x * 0.006 * camera_sensitivity
+	orbit_pitch = clampf(orbit_pitch - relative.y * 0.006 * camera_sensitivity, -0.15, 1.25)
+
+func orbit_zoom(factor: float) -> void:
+	orbit_distance = clampf(orbit_distance * factor, 3.0, 18.0)
 
 func toggle_camera() -> void:
 	if mode == "menu": return
 	if inspecting: toggle_inspection()
-	first_person = not first_person
+	camera_mode = (camera_mode + 1) % 4
+	first_person = camera_mode == 1
+	if is_instance_valid(orbit_input): orbit_input.set_enabled(camera_mode == 3 and not paused)
 	if cars.has(local_id): cars[local_id].view.set_cockpit(first_person)
 
 func toggle_headlights() -> void:
@@ -756,6 +797,11 @@ func _physics_process(delta: float) -> void:
 	var steer := float(Input.is_key_pressed(KEY_D) or touch_controls.right) - float(Input.is_key_pressed(KEY_A) or touch_controls.left)
 	var throttle := float(Input.is_key_pressed(KEY_W) or touch_controls.forward) - float(Input.is_key_pressed(KEY_S) or touch_controls.reverse)
 	var braking := float(Input.is_key_pressed(KEY_SPACE) or touch_controls.brake)
+	if is_instance_valid(mobile_controls) and mobile_controls.active:
+		var mobile: Vector3 = mobile_controls.values()
+		if mobile_controls.has_owner("steer") or absf(mobile.x) > 0.001: steer = mobile.x
+		if mobile_controls.has_owner("throttle") or mobile_controls.has_owner("reverse"): throttle = mobile.y
+		braking = maxf(braking, mobile.z)
 	if Input.get_connected_joypads().size() > 0:
 		var joy := Input.get_connected_joypads()[0]
 		var axis := Input.get_joy_axis(joy, JOY_AXIS_LEFT_X)
@@ -765,7 +811,7 @@ func _physics_process(delta: float) -> void:
 		if accelerator > 0.05 or reverse > 0.05: throttle = accelerator - reverse
 		if Input.is_joy_button_pressed(joy, JOY_BUTTON_A): braking = 1.0
 	local_controls = Vector3(clampf(steer * steering_sensitivity, -1.0, 1.0), throttle, braking)
-	if paused or inspecting: local_controls = Vector3(0, 0, 1)
+	if paused or inspecting or (is_instance_valid(mobile_controls) and mobile_controls.editing): local_controls = Vector3(0, 0, 1)
 	if mode == "client":
 		input_clock += delta
 		if input_clock >= 1.0 / 30.0:
@@ -787,9 +833,10 @@ func _physics_process(delta: float) -> void:
 	for id in cars:
 		var sim = cars[id].sim
 		cars[id].view.set_state(sim.positions(), true, sim.velocities())
-		cars[id].view.steering = controls[id].x
+		cars[id].view.steering_angles = Vector2(sim.steering_angle(2), sim.steering_angle(3))
 		cars[id].speed = sim.speed()
 		cars[id].damage = sim.damage()
+		cars[id].view.set_damage(cars[id].damage)
 		cars[id].rpm = sim.rpm()
 		cars[id].gear = sim.gear()
 		cars[id].view.set_lamps(lights.get(id, false), controls[id].z > 0.1)
@@ -799,7 +846,7 @@ func _physics_process(delta: float) -> void:
 			snapshot_clock = 0
 			var states := {}
 			for id in cars:
-				states[id] = [cars[id].sim.positions(), cars[id].speed, cars[id].damage, cars[id].sim.velocities(), controls[id], vehicle_kinds[id], cars[id].rpm, cars[id].gear, lights[id]]
+				states[id] = [cars[id].sim.positions(), cars[id].speed, cars[id].damage, cars[id].sim.velocities(), controls[id], vehicle_kinds[id], cars[id].rpm, cars[id].gear, lights[id], cars[id].view.steering_angles]
 			receive_snapshot.rpc(states, selected_map)
 
 func _process(delta: float) -> void:
@@ -807,7 +854,14 @@ func _process(delta: float) -> void:
 	var view = cars[local_id].view
 	var target: Vector3 = view.center()
 	var forward: Vector3 = view.forward()
-	var desired: Vector3 = view.cockpit_position() if first_person else target - forward * 8.0 + Vector3.UP * 4.2
+	var desired: Vector3 = target - forward * 8.0 + Vector3.UP * 4.2
+	if camera_mode == 1:
+		desired = view.cockpit_position()
+	elif camera_mode == 2:
+		desired = target + forward * 1.45 + Vector3.UP * 1.05
+	elif camera_mode == 3:
+		var offset := Vector3(sin(orbit_yaw) * cos(orbit_pitch), sin(orbit_pitch), -cos(orbit_yaw) * cos(orbit_pitch))
+		desired = target + Vector3.UP * 0.5 + offset * orbit_distance
 	if inspecting:
 		inspection_yaw += (float(Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(KEY_LEFT))) * delta * 1.5
 		inspection_pitch = clampf(inspection_pitch + (float(Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(KEY_DOWN))) * delta, 0.1, 1.2)
@@ -819,13 +873,20 @@ func _process(delta: float) -> void:
 		else:
 			label += "STRUCTURAL DAMAGE %d%%  ·  FAILED BEAMS %d / %d" % [int(cars[local_id].sim.damage() * 100), cars[local_id].sim.broken_beams(), cars[local_id].sim.beam_count()]
 		inspection_label.text = label
-	camera.position = desired if first_person else camera.position.lerp(desired, minf(delta * 4, 1.0))
-	var look_target: Vector3 = desired + forward * 15.0 if first_person else target + Vector3.UP * 0.6
+	if camera_mode == 3 or inspecting:
+		var focus: Vector3 = target + Vector3.UP * 0.6
+		var query := PhysicsRayQueryParameters3D.create(focus, desired)
+		query.collision_mask = 128
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty(): desired = hit.position + hit.normal * 0.25
+		var ground_height := terrain_height(desired.x, desired.z) if selected_map == 1 else 0.0
+		desired.y = maxf(desired.y, ground_height + 0.35)
+	camera.position = desired if camera_mode in [1, 2] and not inspecting else camera.position.lerp(desired, minf(delta * 5, 1.0))
+	var look_target: Vector3 = desired + forward * 15.0 if camera_mode in [1, 2] and not inspecting else target + Vector3.UP * 0.6
 	if camera.position.distance_to(look_target) > 0.1:
 		var direction := (look_target - camera.position).normalized()
 		var up := Vector3.FORWARD if absf(direction.dot(Vector3.UP)) > 0.98 else Vector3.UP
 		camera.look_at(look_target, up)
 	var gear: int = cars[local_id].gear
-	var gear_label := "R" if gear < 0 else str(gear)
-	hud.text = "%03d km/h    %04d RPM    GEAR %s\nDAMAGE %d%%   %s  ·  %d PLAYER(S)" % [int(cars[local_id].speed * 3.6), int(cars[local_id].rpm), gear_label, int(cars[local_id].damage * 100), mode.to_upper(), cars.size()]
+	hud.update_values(cars[local_id].speed, cars[local_id].rpm, gear, cars[local_id].damage, headlights_on, cars.size(), mode)
 	fill_audio(delta)
