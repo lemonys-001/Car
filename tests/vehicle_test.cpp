@@ -144,6 +144,18 @@ int main() {
         if (direction==1) assert(tip_distance(impact,0)+0.08<tip_distance(impact,1));
         for (const auto &node: impact.nodes()) assert(std::isfinite(node.position.x) && std::isfinite(node.position.y) && std::isfinite(node.position.z));
     }
+    // A very severe impact must be capable of actually breaking beams, and
+    // reset must reconstruct them. This is intentionally much faster than a
+    // normal road crash; it is a failure-mode test, not a realism calibration.
+    VehiclePhysics fracture;
+    fracture.reset({0,0,21});
+    double fracture_mass=0;
+    for (const auto &node: fracture.nodes()) fracture_mass+=node.mass;
+    fracture.apply_impulse({0,0,fracture_mass*75.0});
+    for (int i=0;i<120;++i) fracture.advance(1.0/60);
+    assert(fracture.broken_beams()>0);
+    fracture.reset({0,0,-8});
+    assert(fracture.broken_beams()==0 && fracture.damage()==0);
     // Severe impact must remain damaged after the vehicle is no longer driven;
     // repair via reset is the only operation that clears plastic rest lengths.
     VehiclePhysics persistent;

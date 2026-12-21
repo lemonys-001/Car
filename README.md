@@ -1,6 +1,6 @@
 # FlexDrive
 
-FlexDrive is a native Godot 4.3 driving game under development. The scene uses a C++ GDExtension wrapping the repository's node-and-beam solver. Four separate wheel masses are spring-connected to the deformable frame; tire forces, gravity and collision contacts move the nodes used to draw the chassis. The current arena has a wall, obstacles and a ramp; three selectable vehicles differ in dimensions, mass, spring tuning and power. This is early gameplay, not the complete simulator originally requested.
+FlexDrive is an experimental native Godot 4.3 driving game using the repository's C++ node-and-beam solver. The playable sedan uses an attributed CC-BY 3D model. Its body vertices follow a simulated eight-node frame and independent front/rear crush structures; its four wheels follow separate simulated suspension nodes. Damage persists until reset. The impact model is an early approximation, not a BeamNG-level simulation.
 
 ## Run from source
 
@@ -14,20 +14,20 @@ godot --path game --editor --import --quit
 godot --path game
 ```
 
-Use `platform=windows` on Windows (MSVC or MinGW), or `platform=android arch=arm64` with the Android SDK/NDK and `ANDROID_HOME` configured. Build both `target=template_debug` and `target=template_release` as needed by the editor and export. Android and Windows export presets are included. Godot needs its matching export templates, and Android export additionally requires a configured Java 17 and Android SDK. The GitHub Actions workflow `.github/workflows/native-builds.yml` describes the build and export steps; it has not been run in this environment.
+Use `platform=windows` on Windows (MSVC or MinGW), or `platform=android arch=arm64` with the Android SDK/NDK and `ANDROID_HOME` configured. Build both `target=template_debug` and `target=template_release` as needed. Matching Godot export templates, and for Android Java 17 and the Android SDK, are required. `.github/workflows/native-builds.yml` builds and exports Windows and Android packages and runs Godot tests.
 
-Controls: **W/S** accelerate/reverse, **A/D** steer, **Space** brake, **R** reset/repair, **I** damage inspection (arrow keys orbit), **Esc** pause. The game also reads a connected gamepad, and offers touch controls and reset on Android. The quality menu changes both physics rate and shadows.
+Controls: **W/S** accelerate/reverse, **A/D** steer, **Space** brake, **R** reset/repair, **C** cockpit/chase camera, **H** headlights, **I** damage inspection (arrow keys orbit), **Esc** pause. Gamepad and Android touch controls are available. The quality menu changes physics rate and shadows.
 
 ## LAN
 
-Host with **HOST LAN**. Other players on the same network use **DISCOVER LAN** then **JOIN LAN**, or enter the host's IPv4 address and join manually. The host runs simulation and replicates vehicle nodes to clients; steering and throttle are sent to the host. Allow inbound UDP **24844** (game) and **24845** (discovery) on the host's firewall. Some networks isolate clients or block broadcast; use a normal private LAN and manual IP where broadcast is unavailable. Android's export preset requests network permissions. LAN gameplay and discovery have not yet been tested on the target platforms.
+Host with **HOST LAN**. Other players on the same network use **DISCOVER LAN** then **JOIN LAN**, or enter the host's IPv4 address and join manually. The host runs simulation and replicates vehicle nodes to clients. Allow inbound UDP **24844** (game) and **24845** (discovery) on the host's firewall. Some networks isolate clients or block broadcast; use a private LAN and manual IP where broadcast is unavailable. The Android export requests network permissions.
 
 ## Tests and limitations
 
-`make test` exercises the C++ spring solver and vehicle dynamics, including acceleration, braking, steering, reverse, crash damage, repair, selectable vehicles and ramp contact. After building the debug extension and importing the project, `godot --headless --path game --script res://tests/smoke.gd` checks the simulation and scene startup. The Linux native extension compiled in the development sandbox; the scene and smoke test require a Godot executable. No Windows or Android builds or physical-device tests have been completed here.
+`make test` checks the C++ solver, rigidity, ride height, driving, front/rear/side impacts, breakage and repair. After building the debug extension and importing the project, `godot --headless --path game --script res://tests/smoke.gd` checks scene startup and gameplay. CI runs a three-process local LAN test and a graphical driving/crash/repair test using software OpenGL, saving screenshots as an artifact. Windows and Android packages are exported in CI but have not been tested on physical devices.
 
-Not yet implemented: map selection, drivetrain/transmission, cockpit/free cameras, detailed models, sound, detachable panels, complete settings, installer, input prediction/rollback, reconnect, and production-quality collision/traction. Vehicle-to-vehicle contacts are simplified node spheres. Network data and controls have not been validated against hostile peers. Physics, visual quality, performance, multiplayer behavior and exported packages require further testing and tuning; do not treat this as a completed release.
+The deformation is a coarse node-driven approximation: it is not a detailed sheet-metal or glass simulation. Individual doors, bumpers and glass do not detach or fracture; suspension and tire damage, roof impacts, and side crumpling are limited. The lamp model disables the front lights under sufficient measured front crush, but does not simulate glass fracture. The collision environment, traction, drivetrain and vehicle-to-vehicle contacts are simplified. Multiplayer has not been tested across physical devices or against hostile peers. Do not treat the project as a finished simulator.
 
-## Sedan source art
+## Sedan attribution
 
-The playable sedan uses a CC-BY model; its source credit and license are in `game/assets/SEDAN_ATTRIBUTION.txt` and `game/assets/SEDAN_LICENSE.txt`. Its mesh is driven by simulated frame and front/rear crush nodes; the vehicle simulation and deformation remain experimental.
+The sedan's source credit and license are in `game/assets/SEDAN_ATTRIBUTION.txt` and `game/assets/SEDAN_LICENSE.txt` and included in exports. The source mesh and textures are based on the CC-BY 4.0 work by Armored Wave linked in the attribution file. No affiliation with the vehicle manufacturer is implied.
