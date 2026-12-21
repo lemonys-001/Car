@@ -38,8 +38,23 @@ class VehiclePhysics {
         forward.y=0; forward=norm(forward);
         Vec3 right{forward.z,0,-forward.x};
         const double c=std::cos(steer*0.55), s=std::sin(steer*0.55);
+        Vec3 chassis_up=norm((body.nodes[4].position+body.nodes[5].position+body.nodes[6].position+body.nodes[7].position)-
+                            (body.nodes[0].position+body.nodes[1].position+body.nodes[2].position+body.nodes[3].position));
         for (int i=0;i<4;++i) {
             Node &wheel=body.nodes[8+i];
+            Node &mount=body.nodes[i];
+            // Suspension strut and locating arms: equal and opposite forces
+            // act on each wheel and its frame mount, with separate vertical
+            // compliance and lateral/longitudinal locating stiffness.
+            const Vec3 desired=right*(i%2 ? 0.18 : -0.18)-chassis_up*0.34;
+            const Vec3 error=(wheel.position-mount.position)-desired;
+            const Vec3 relative=wheel.velocity-mount.velocity;
+            const Vec3 suspension_force =
+                chassis_up*(-90000*dot(error,chassis_up)-2500*dot(relative,chassis_up)) +
+                right*(-50000*dot(error,right)-1500*dot(relative,right)) +
+                forward*(-35000*dot(error,forward)-1400*dot(relative,forward));
+            wheel.velocity += suspension_force*(h/wheel.mass);
+            mount.velocity += suspension_force*(-h/mount.mass);
             // Tire traction only while in contact. Wheels are separate spring-supported masses.
             bool on_ground = wheel.position.y <= wheel.radius + 0.035;
             bool on_ramp = false;

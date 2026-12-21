@@ -10,6 +10,7 @@ var draw_enabled := DisplayServer.get_name() != "headless"
 var mesh_instance: Node3D
 var wheel_instances: Array[Node3D] = []
 var body_materials: Array[ShaderMaterial] = []
+var front_lamp_materials: Array[ShaderMaterial] = []
 var points := PackedVector3Array()
 var target := PackedVector3Array()
 var velocity := PackedVector3Array()
@@ -41,6 +42,7 @@ func _ready() -> void:
 				var mat := make_body_material(part.material)
 				instance.material_override = mat
 				body_materials.append(mat)
+				if "frontlights_klosz" in String(part.name).to_lower(): front_lamp_materials.append(mat)
 				mesh_instance.add_child(instance)
 	for i in 2:
 		var light := SpotLight3D.new()
@@ -84,9 +86,17 @@ func prepare_sedan() -> void:
 			for i in normals.size(): normals[i] = (normal_basis * normals[i]).normalized()
 			arrays[Mesh.ARRAY_VERTEX] = vertices
 			if not normals.is_empty(): arrays[Mesh.ARRAY_NORMAL] = normals
-			# Source tangents refer to the pre-flattened basis. Do not use them
-			# with transformed geometry; generated materials omit normal maps.
-			arrays[Mesh.ARRAY_TANGENT] = null
+			# Transform tangent directions along with vertices so the imported
+			# normal maps remain in the correct coordinate system.
+			if arrays[Mesh.ARRAY_TANGENT] != null:
+				var tangents: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT]
+				for i in range(0, tangents.size(), 4):
+					var tangent := (transform_to_vehicle.basis * Vector3(tangents[i], tangents[i + 1], tangents[i + 2])).normalized()
+					tangents[i] = tangent.x
+					tangents[i + 1] = tangent.y
+					tangents[i + 2] = tangent.z
+					if transform_to_vehicle.basis.determinant() < 0.0: tangents[i + 3] = -tangents[i + 3]
+				arrays[Mesh.ARRAY_TANGENT] = tangents
 			# Godot's imported custom channels have format flags that are not
 			# retained by surface_get_arrays(). None are used by this shader.
 			for channel in range(Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM3 + 1): arrays[channel] = null
@@ -94,7 +104,7 @@ func prepare_sedan() -> void:
 			arrays[Mesh.ARRAY_WEIGHTS] = null
 			var material := item.get_active_material(surface_index)
 			if not is_wheel:
-				add_prepared_part(arrays, material, -1)
+				add_prepared_part(arrays, material, -1, item.name)
 				continue
 			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
 			if indices.is_empty():
@@ -114,15 +124,15 @@ func prepare_sedan() -> void:
 				for v in wheel_vertices.size(): wheel_vertices[v] -= pivot
 				wheel_arrays[Mesh.ARRAY_VERTEX] = wheel_vertices
 				wheel_arrays[Mesh.ARRAY_INDEX] = grouped[i]
-				add_prepared_part(wheel_arrays, material, i)
+				add_prepared_part(wheel_arrays, material, i, item.name)
 	source.queue_free()
 	if prepared_parts.is_empty(): push_error("Detailed sedan contains no drawable meshes")
 
-func add_prepared_part(arrays: Array, material: Material, wheel: int) -> void:
+func add_prepared_part(arrays: Array, material: Material, wheel: int, name: StringName) -> void:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	if material != null: mesh.surface_set_material(0, material)
-	prepared_parts.append({"mesh": mesh, "material": material, "wheel": wheel})
+	prepared_parts.append({"mesh": mesh, "material": material, "wheel": wheel, "name": name})
 
 func make_body_material(source: Material) -> ShaderMaterial:
 	if opaque_shader == null:
@@ -141,11 +151,16 @@ func make_body_material(source: Material) -> ShaderMaterial:
 		if standard.albedo_texture != null:
 			result.set_shader_parameter("has_color_texture", true)
 			result.set_shader_parameter("color_texture", standard.albedo_texture)
+		if standard.normal_enabled and standard.normal_texture != null:
+			result.set_shader_parameter("has_normal_texture", true)
+			result.set_shader_parameter("normal_texture", standard.normal_texture)
+			result.set_shader_parameter("normal_strength", standard.normal_scale)
 	return result
 
 func set_lamps(head: bool, brake: bool) -> void:
 	headlights = head
 	braking = brake
+	for mat in front_lamp_materials: mat.set_shader_parameter("emission_strength", 1.8 if head else 0.0)
 	for light in beams: light.visible = head
 	for light in brake_lights: light.light_energy = 0.7 if brake else 0.0
 

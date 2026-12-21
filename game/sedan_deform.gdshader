@@ -9,6 +9,7 @@ uniform float base_roughness = 0.5;
 uniform sampler2D normal_texture : hint_normal, filter_linear_mipmap;
 uniform bool has_normal_texture = false;
 uniform float normal_strength = 1.0;
+uniform float emission_strength = 0.0;
 uniform vec3 offsets[16];
 
 vec3 interpolate_cross_section(vec3 a, vec3 b, vec3 c, vec3 d, float x, float y) {
@@ -37,6 +38,7 @@ void fragment() {
     vec4 color = base_color;
     if (has_color_texture) color *= texture(color_texture, UV);
     ALBEDO = color.rgb;
+    EMISSION = vec3(1.0, 0.92, 0.78) * emission_strength;
     METALLIC = base_metallic;
     ROUGHNESS = base_roughness;
     if (has_normal_texture) {

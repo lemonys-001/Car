@@ -100,6 +100,8 @@ int main() {
         frame.set_controls(0,1,0);
         for (int i=0;i<120;++i) {
             frame.advance(1.0/60);
+            if (i>45) for (int mount=0;mount<4;++mount)
+                assert(frame.nodes()[mount].position.y > 0.5); // body must not sag through the road
             for (int a=0;a<8;++a) for (int b=a+1;b<8;++b) {
                 const double current=length(frame.nodes()[a].position-frame.nodes()[b].position);
                 max_strain=std::max(max_strain,std::abs(current/rest[a][b]-1.0));
