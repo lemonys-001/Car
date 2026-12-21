@@ -25,6 +25,6 @@ if not code and os.environ.get("RUN_CHECKED_STRICT") == "1":
         code = 1
 if code:
     if os.environ.get("GITHUB_ACTIONS"):
-        tail = output[-10000:].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        tail = output[-2700:].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
         print("::error title=Game check failed::" + tail, flush=True)
     raise SystemExit(code if 0 < code < 256 else 1)

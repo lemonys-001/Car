@@ -134,6 +134,13 @@ jobs:
         run: |
           mkdir -p dist/qa
           FLEXDRIVE_SCREENSHOT="$GITHUB_WORKSPACE/dist/qa/driving.png" LIBGL_ALWAYS_SOFTWARE=1 RUN_CHECKED_STRICT=1 python scripts/run_checked.py 60 -- xvfb-run -a -s "-screen 0 1280x720x24" "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --audio-driver Dummy --rendering-method gl_compatibility --path game --script res://tests/graphical_smoke.gd
+      - name: Inspect sedan render
+        if: always()
+        run: |
+          if [ -f dist/qa/01-intact.png ]; then
+            pip install -q pillow
+            python scripts/ci_preview.py
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

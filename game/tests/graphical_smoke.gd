@@ -71,6 +71,7 @@ func run_test() -> void:
 	scene.toggle_inspection()
 	check(scene.inspecting and scene.inspection_label.visible, "damage inspection opens")
 	await process_frame
+	scene._process(0.0)
 	check("FAILED BEAMS" in scene.inspection_label.text, "damage inspector reports beam state")
 	await capture("04-inspection")
 	var damage_after_impact: float = car.sim.damage()

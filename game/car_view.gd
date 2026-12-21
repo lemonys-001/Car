@@ -87,6 +87,11 @@ func prepare_sedan() -> void:
 			# Source tangents refer to the pre-flattened basis. Do not use them
 			# with transformed geometry; generated materials omit normal maps.
 			arrays[Mesh.ARRAY_TANGENT] = null
+			# Godot's imported custom channels have format flags that are not
+			# retained by surface_get_arrays(). None are used by this shader.
+			for channel in range(Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM3 + 1): arrays[channel] = null
+			arrays[Mesh.ARRAY_BONES] = null
+			arrays[Mesh.ARRAY_WEIGHTS] = null
 			var material := item.get_active_material(surface_index)
 			if not is_wheel:
 				add_prepared_part(arrays, material, -1)
