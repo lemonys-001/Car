@@ -53,6 +53,8 @@ func _ready() -> void:
 	var camera := Camera3D.new()
 	camera.current = true
 	camera.fov = 33.0
+	# Leave the vehicle unobstructed by the navigation and page panel.
+	camera.h_offset = -1.5
 	preview_root.add_child(camera)
 	camera.position = Vector3(5.3, 2.65, 6.2)
 	camera.look_at(Vector3(0, 0.75, 0), Vector3.UP)
