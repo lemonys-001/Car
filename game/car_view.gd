@@ -13,7 +13,7 @@ var tire: StandardMaterial3D
 var glass: StandardMaterial3D
 var wheel_angle := 0.0
 var variant := -1
-var steering := 0.0
+var steering_angles := Vector2.ZERO
 var front_lamps: Array[MeshInstance3D] = []
 var rear_lamps: Array[MeshInstance3D] = []
 var beams: Array[SpotLight3D] = []
@@ -161,7 +161,7 @@ func _process(delta: float) -> void:
 	for i in 4:
 		wheel_instances[i].position = points[8 + i]
 		wheel_instances[i].rotation.x = wheel_angle
-		wheel_instances[i].rotation.y = steering * 0.55 if i >= 2 else 0.0
+		wheel_instances[i].rotation.y = (steering_angles.x if i == 2 else steering_angles.y) if i >= 2 else 0.0
 	var f := forward()
 	for i in 2:
 		front_lamps[i].position = points[2 + i].lerp(points[6 + i], 0.22) + f * 0.10

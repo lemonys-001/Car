@@ -16,6 +16,7 @@ protected:
         ClassDB::bind_method(D_METHOD("positions"), &FlexVehicle::positions);
         ClassDB::bind_method(D_METHOD("velocities"), &FlexVehicle::velocities);
         ClassDB::bind_method(D_METHOD("speed"), &FlexVehicle::speed);
+        ClassDB::bind_method(D_METHOD("steering_angle", "wheel"), &FlexVehicle::steering_angle);
         ClassDB::bind_method(D_METHOD("rpm"), &FlexVehicle::rpm);
         ClassDB::bind_method(D_METHOD("gear"), &FlexVehicle::gear);
         ClassDB::bind_method(D_METHOD("damage"), &FlexVehicle::damage);
@@ -34,6 +35,7 @@ public:
     void set_quality(int q) { physics.set_quality(q); }
     void advance(double dt) { physics.advance(dt); }
     double speed() const { return physics.speed(); }
+    double steering_angle(int wheel) const { return physics.steering_angle(wheel); }
     double rpm() const { return physics.rpm(); }
     int gear() const { return physics.gear(); }
     double damage() const { return physics.damage(); }

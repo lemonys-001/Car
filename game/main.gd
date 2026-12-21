@@ -1,6 +1,7 @@
 extends Node3D
 
 const CarView = preload("res://car_view.gd")
+const MobileControls = preload("res://mobile_controls.gd")
 const PORT := 24844
 const DISCOVERY_PORT := 24845
 const MAX_PLAYERS := 8
@@ -21,7 +22,13 @@ var inspection_button: Button
 var paused := false
 var pause_menu: Control
 var pause_button: Button
-var touch_ui: Control
+var mobile_controls: Control
+var mobile_deadzone := 0.08
+var mobile_displacement := 1.0
+var mobile_scale := 1.0
+var mobile_opacity := 0.78
+var mobile_layout := {}
+var mobile_actions: Control
 var interface_theme: Theme
 var engine_player: AudioStreamPlayer
 var engine_playback: AudioStreamGeneratorPlayback
@@ -74,6 +81,12 @@ func load_settings() -> void:
 	if config.load("user://settings.cfg") == OK:
 		physics_quality = clampi(int(config.get_value("game", "quality", 2)), 0, 3)
 		steering_sensitivity = clampf(float(config.get_value("game", "steering", 1.0)), 0.3, 2.0)
+		mobile_deadzone = clampf(float(config.get_value("mobile", "deadzone", 0.08)), 0.0, 0.45)
+		mobile_displacement = clampf(float(config.get_value("mobile", "displacement", 1.0)), 0.5, 1.5)
+		mobile_scale = clampf(float(config.get_value("mobile", "scale", 1.0)), 0.7, 1.3)
+		mobile_opacity = clampf(float(config.get_value("mobile", "opacity", 0.78)), 0.25, 1.0)
+		var saved_layout = config.get_value("mobile", "layout", {})
+		if saved_layout is Dictionary: mobile_layout = saved_layout
 		audio_volume = clampf(float(config.get_value("game", "volume", 0.125)), 0.0, 1.0)
 		frame_limit = int(config.get_value("game", "fps", 60))
 		if frame_limit not in [0, 30, 60]: frame_limit = 60
@@ -83,6 +96,11 @@ func save_settings() -> void:
 	var config := ConfigFile.new()
 	config.set_value("game", "quality", physics_quality)
 	config.set_value("game", "steering", steering_sensitivity)
+	config.set_value("mobile", "deadzone", mobile_deadzone)
+	config.set_value("mobile", "displacement", mobile_displacement)
+	config.set_value("mobile", "scale", mobile_scale)
+	config.set_value("mobile", "opacity", mobile_opacity)
+	config.set_value("mobile", "layout", mobile_layout)
 	config.set_value("game", "volume", audio_volume)
 	config.set_value("game", "fps", frame_limit)
 	var error := config.save("user://settings.cfg")
@@ -91,6 +109,32 @@ func save_settings() -> void:
 func set_steering_sensitivity(value: float) -> void:
 	steering_sensitivity = clampf(value, 0.3, 2.0)
 	save_settings()
+
+func update_mobile_settings() -> void:
+	if is_instance_valid(mobile_controls):
+		mobile_controls.configure(mobile_deadzone, mobile_displacement, mobile_scale, mobile_opacity, mobile_layout)
+	save_settings()
+
+func save_mobile_layout(value: Dictionary) -> void:
+	mobile_layout = value.duplicate()
+	save_settings()
+
+func toggle_mobile_layout() -> void:
+	if not is_instance_valid(mobile_controls) or not mobile_controls.active: return
+	mobile_controls.set_editing(not mobile_controls.editing)
+	if not mobile_controls.editing: save_mobile_layout(mobile_controls.layout)
+
+func mobile_slider(column: VBoxContainer, title: String, lo: float, hi: float, value: float, callback: Callable) -> void:
+	var caption := Label.new()
+	caption.text = title
+	column.add_child(caption)
+	var slider := HSlider.new()
+	slider.min_value = lo
+	slider.max_value = hi
+	slider.step = 0.05
+	slider.value = value
+	slider.value_changed.connect(callback)
+	column.add_child(slider)
 
 func set_audio_volume(value: float) -> void:
 	audio_volume = clampf(value, 0.0, 1.0)
@@ -336,6 +380,11 @@ func build_ui() -> void:
 	sensitivity.value = steering_sensitivity
 	sensitivity.value_changed.connect(set_steering_sensitivity)
 	column.add_child(sensitivity)
+	if OS.has_feature("mobile"):
+		mobile_slider(column, "JOYSTICK DEADZONE", 0.0, 0.45, mobile_deadzone, func(v: float): mobile_deadzone = v; update_mobile_settings())
+		mobile_slider(column, "JOYSTICK TRAVEL", 0.5, 1.5, mobile_displacement, func(v: float): mobile_displacement = v; update_mobile_settings())
+		mobile_slider(column, "MOBILE CONTROL SIZE", 0.7, 1.3, mobile_scale, func(v: float): mobile_scale = v; update_mobile_settings())
+		mobile_slider(column, "MOBILE CONTROL OPACITY", 0.25, 1.0, mobile_opacity, func(v: float): mobile_opacity = v; update_mobile_settings())
 	var volume_label := Label.new()
 	volume_label.text = "AUDIO VOLUME"
 	column.add_child(volume_label)
@@ -382,37 +431,30 @@ func build_ui() -> void:
 	leave.size = Vector2(100, 45)
 	leave.pressed.connect(toggle_pause)
 	layer.add_child(leave)
+	mobile_controls = MobileControls.new()
+	mobile_controls.visible = false
+	layer.add_child(mobile_controls)
+	mobile_controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mobile_controls.configure(mobile_deadzone, mobile_displacement, mobile_scale, mobile_opacity, mobile_layout)
+	mobile_controls.layout_changed.connect(save_mobile_layout)
 	if OS.has_feature("mobile"):
-		var bottom := Control.new()
-		touch_ui = bottom
-		bottom.theme = interface_theme
-		bottom.visible = false
-		bottom.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		layer.add_child(bottom)
-		make_touch(bottom, "◀", "left", Vector2(24, -115), false)
-		make_touch(bottom, "▶", "right", Vector2(130, -115), false)
-		make_touch(bottom, "REV", "reverse", Vector2(-330, -115), true)
-		make_touch(bottom, "BRAKE", "brake", Vector2(-224, -115), true)
-		make_touch(bottom, "GO", "forward", Vector2(-118, -115), true)
-		var reset := Button.new()
-		reset.text = "RESET"
-		reset.position = Vector2(24, 80)
-		reset.size = Vector2(100, 48)
-		reset.pressed.connect(reset_local_car)
-		bottom.add_child(reset)
-		var camera_button := Button.new()
-		camera_button.text = "CAMERA"
-		camera_button.position = Vector2(130, 80)
-		camera_button.size = Vector2(100, 48)
-		camera_button.pressed.connect(toggle_camera)
-		bottom.add_child(camera_button)
-		var light_button := Button.new()
-		light_button.text = "LIGHTS"
-		light_button.position = Vector2(236, 80)
-		light_button.size = Vector2(100, 48)
-		light_button.pressed.connect(toggle_headlights)
-		bottom.add_child(light_button)
+		var actions := HBoxContainer.new()
+		mobile_actions = actions
+		actions.theme = interface_theme
+		actions.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		actions.offset_left = -540
+		actions.offset_right = -24
+		actions.offset_top = 24
+		actions.offset_bottom = 68
+		actions.add_theme_constant_override("separation", 6)
+		actions.visible = false
+		layer.add_child(actions)
+		for spec in [["CAM", toggle_camera], ["REPAIR", reset_local_car], ["LIGHTS", toggle_headlights], ["INSPECT", toggle_inspection], ["LAYOUT", toggle_mobile_layout], ["PAUSE", toggle_pause]]:
+			var action_button := Button.new()
+			action_button.text = spec[0]
+			action_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			action_button.pressed.connect(spec[1])
+			actions.add_child(action_button)
 	pause_menu = Control.new()
 	pause_menu.theme = interface_theme
 	pause_menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -469,16 +511,6 @@ func fill_audio(_delta: float) -> void:
 		samples[i] = Vector2(sample, sample)
 	engine_playback.push_buffer(samples)
 
-func make_touch(parent: Control, text: String, action: String, offset: Vector2, right: bool) -> void:
-	var b := Button.new()
-	b.text = text
-	b.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT if right else Control.PRESET_BOTTOM_LEFT)
-	b.position = offset
-	b.size = Vector2(92, 90)
-	b.button_down.connect(func(): touch_controls[action] = true)
-	b.button_up.connect(func(): touch_controls[action] = false)
-	parent.add_child(b)
-
 func set_quality(level: int) -> void:
 	physics_quality = clampi(level, 0, 3)
 	sun.shadow_enabled = physics_quality >= 2
@@ -517,9 +549,10 @@ func extension_available() -> bool:
 	return false
 
 func set_driving_ui(visible_now: bool) -> void:
-	pause_button.visible = visible_now
-	inspection_button.visible = visible_now
-	if is_instance_valid(touch_ui): touch_ui.visible = visible_now
+	pause_button.visible = visible_now and not OS.has_feature("mobile")
+	inspection_button.visible = visible_now and not OS.has_feature("mobile")
+	if is_instance_valid(mobile_actions): mobile_actions.visible = visible_now
+	if is_instance_valid(mobile_controls): mobile_controls.set_active(visible_now and OS.has_feature("mobile"))
 
 func start_solo() -> void:
 	if not extension_available(): return
@@ -656,6 +689,7 @@ func leave_game() -> void:
 	hud.visible = false
 	set_driving_ui(false)
 	for key in touch_controls: touch_controls[key] = false
+	if is_instance_valid(mobile_controls): mobile_controls.set_active(false)
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
 func send_controls(v: Vector3) -> void:
@@ -673,9 +707,9 @@ func receive_snapshot(states: Dictionary, world_map: int) -> void:
 		if not cars.has(id): create_car(id)
 		if cars.has(id):
 			var s: Array = states[id]
-			if s.size() == 9 and s[0] is PackedVector3Array and s[3] is PackedVector3Array and s[4] is Vector3:
+			if s.size() == 10 and s[0] is PackedVector3Array and s[3] is PackedVector3Array and s[4] is Vector3 and s[9] is Vector2:
 				cars[id].view.set_state(s[0], false, s[3])
-				cars[id].view.steering = s[4].x
+				cars[id].view.steering_angles = s[9]
 				cars[id].view.set_variant(int(s[5]))
 				cars[id].speed = s[1]
 				cars[id].damage = s[2]
@@ -718,6 +752,7 @@ func toggle_pause() -> void:
 	paused = not paused
 	pause_menu.visible = paused
 	for key in touch_controls: touch_controls[key] = false
+	if is_instance_valid(mobile_controls): mobile_controls.set_active(not paused and not inspecting and OS.has_feature("mobile"))
 
 func toggle_inspection() -> void:
 	if mode == "menu": return
@@ -726,6 +761,7 @@ func toggle_inspection() -> void:
 	if inspecting:
 		first_person = false
 		for key in touch_controls: touch_controls[key] = false
+	if is_instance_valid(mobile_controls): mobile_controls.set_active(not inspecting and not paused and OS.has_feature("mobile"))
 	if cars.has(local_id): cars[local_id].view.set_cockpit(first_person)
 
 func toggle_camera() -> void:
@@ -756,6 +792,11 @@ func _physics_process(delta: float) -> void:
 	var steer := float(Input.is_key_pressed(KEY_D) or touch_controls.right) - float(Input.is_key_pressed(KEY_A) or touch_controls.left)
 	var throttle := float(Input.is_key_pressed(KEY_W) or touch_controls.forward) - float(Input.is_key_pressed(KEY_S) or touch_controls.reverse)
 	var braking := float(Input.is_key_pressed(KEY_SPACE) or touch_controls.brake)
+	if is_instance_valid(mobile_controls) and mobile_controls.active:
+		var mobile: Vector3 = mobile_controls.values()
+		if mobile_controls.has_owner("steer") or absf(mobile.x) > 0.001: steer = mobile.x
+		if mobile_controls.has_owner("throttle") or mobile_controls.has_owner("reverse"): throttle = mobile.y
+		braking = maxf(braking, mobile.z)
 	if Input.get_connected_joypads().size() > 0:
 		var joy := Input.get_connected_joypads()[0]
 		var axis := Input.get_joy_axis(joy, JOY_AXIS_LEFT_X)
@@ -765,7 +806,7 @@ func _physics_process(delta: float) -> void:
 		if accelerator > 0.05 or reverse > 0.05: throttle = accelerator - reverse
 		if Input.is_joy_button_pressed(joy, JOY_BUTTON_A): braking = 1.0
 	local_controls = Vector3(clampf(steer * steering_sensitivity, -1.0, 1.0), throttle, braking)
-	if paused or inspecting: local_controls = Vector3(0, 0, 1)
+	if paused or inspecting or (is_instance_valid(mobile_controls) and mobile_controls.editing): local_controls = Vector3(0, 0, 1)
 	if mode == "client":
 		input_clock += delta
 		if input_clock >= 1.0 / 30.0:
@@ -787,7 +828,7 @@ func _physics_process(delta: float) -> void:
 	for id in cars:
 		var sim = cars[id].sim
 		cars[id].view.set_state(sim.positions(), true, sim.velocities())
-		cars[id].view.steering = controls[id].x
+		cars[id].view.steering_angles = Vector2(sim.steering_angle(2), sim.steering_angle(3))
 		cars[id].speed = sim.speed()
 		cars[id].damage = sim.damage()
 		cars[id].rpm = sim.rpm()
@@ -799,7 +840,7 @@ func _physics_process(delta: float) -> void:
 			snapshot_clock = 0
 			var states := {}
 			for id in cars:
-				states[id] = [cars[id].sim.positions(), cars[id].speed, cars[id].damage, cars[id].sim.velocities(), controls[id], vehicle_kinds[id], cars[id].rpm, cars[id].gear, lights[id]]
+				states[id] = [cars[id].sim.positions(), cars[id].speed, cars[id].damage, cars[id].sim.velocities(), controls[id], vehicle_kinds[id], cars[id].rpm, cars[id].gear, lights[id], cars[id].view.steering_angles]
 			receive_snapshot.rpc(states, selected_map)
 
 func _process(delta: float) -> void:

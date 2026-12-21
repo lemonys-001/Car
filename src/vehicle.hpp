@@ -6,7 +6,8 @@
 namespace flexdrive {
 class VehiclePhysics {
     SoftBody body;
-    double steer = 0;
+    double steer = 0; // requested analog input
+    double steering_center = 0; // actual road-wheel centre angle, radians
     double drive = 0;
     double brake = 0;
     double accumulator = 0;
@@ -37,7 +38,12 @@ class VehiclePhysics {
         Vec3 forward=norm((body.nodes[2].position+body.nodes[3].position)-(body.nodes[0].position+body.nodes[1].position));
         forward.y=0; forward=norm(forward);
         Vec3 right{forward.z,0,-forward.x};
-        const double c=std::cos(steer*0.55), s=std::sin(steer*0.55);
+        // Rate-limited steering with lower road-wheel angle at speed. A
+        // speed-dependent limit is applied symmetrically in forward/reverse.
+        const double limit = 0.55 / (1.0 + std::abs(forward_speed()) * 0.035);
+        const double target = steer * limit;
+        const double rate = std::abs(target) < std::abs(steering_center) ? 2.4 : 1.6;
+        steering_center += std::clamp(target - steering_center, -rate*h, rate*h);
         for (int i=0;i<4;++i) {
             Node &wheel=body.nodes[8+i];
             // Tire traction only while in contact. Wheels are separate spring-supported masses.
@@ -57,7 +63,8 @@ class VehiclePhysics {
                 on_ramp = std::abs((wheel.position.y - ramp_height) * ramp_normal.y - wheel.radius) < 0.06;
             }
             if (on_ground || on_ramp || on_terrain) {
-                Vec3 direction = i>=2 ? forward*c+right*s : forward;
+                const double angle = i>=2 ? steering_angle(i) : 0.0;
+                Vec3 direction = i>=2 ? forward*std::cos(angle)+right*std::sin(angle) : forward;
                 if (on_terrain) direction = norm(direction - ground_normal * dot(direction, ground_normal));
                 else if (on_ramp && !on_ground) direction = norm(direction - ramp_normal * dot(direction, ramp_normal));
                 Vec3 lateral{direction.z,0,-direction.x};
@@ -119,6 +126,7 @@ public:
     VehiclePhysics() { reset(Vec3{}); }
     void reset(Vec3 origin) {
         body=SoftBody{}; accumulator=0;
+        steer=0; steering_center=0; drive=0; brake=0;
         // Variants differ in dimensions, mass, spring tuning and motor force.
         const double half_width = variant == 1 ? 0.68 : (variant == 2 ? 0.84 : 0.72);
         const double half_length = variant == 1 ? 1.35 : (variant == 2 ? 1.65 : 1.45);
@@ -139,6 +147,17 @@ public:
             body.add_beam(4+i,8+i,10000,350,0.7,2.5);
             body.add_beam(i^1,8+i,7000,250,0.7,2.5);
         }
+    }
+    // Ackermann geometry: the inside wheel turns farther than the outside.
+    // i=2 is front-left and i=3 front-right; positive steering turns right.
+    double steering_angle(int i) const {
+        if (i < 2 || i > 3 || std::abs(steering_center) < 1e-8) return 0.0;
+        const double half_width = variant == 1 ? 0.68 : (variant == 2 ? 0.84 : 0.72);
+        const double half_length = variant == 1 ? 1.35 : (variant == 2 ? 1.65 : 1.45);
+        const double radius = 2.0 * half_length / std::tan(std::abs(steering_center));
+        const bool inside = steering_center > 0 ? i == 3 : i == 2;
+        const double wheel_radius = std::max(0.1, radius + (inside ? -1.0 : 1.0) * (half_width + 0.18));
+        return std::copysign(std::min(0.60, std::atan(2.0 * half_length / wheel_radius)), steering_center);
     }
     // Apply a world-space impulse to the whole vehicle without introducing
     // artificial torque. Contact impulses are handled independently per node.

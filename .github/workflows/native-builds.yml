@@ -62,6 +62,8 @@ jobs:
           $env:RUN_CHECKED_STRICT = "1"
           python scripts/run_checked.py 90 -- "$env:RUNNER_TEMP/godot/Godot_v4.3-stable_win64_console.exe" --headless --path game --script res://tests/smoke.gd
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/run_checked.py 90 -- "$env:RUNNER_TEMP/godot/Godot_v4.3-stable_win64_console.exe" --headless --path game --script res://tests/mobile_controls_test.gd
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Remove-Item Env:RUN_CHECKED_STRICT
           python scripts/run_checked.py 120 -- "$env:RUNNER_TEMP/godot/Godot_v4.3-stable_win64_console.exe" --headless --path game --export-release Windows
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -121,6 +123,7 @@ jobs:
           python scripts/run_checked.py 30 -- "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --headless --path game --check-only --script res://car_view.gd
           python scripts/run_checked.py 30 -- "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --headless --path game --check-only --script res://main.gd
           RUN_CHECKED_STRICT=1 python scripts/run_checked.py 90 -- "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --headless --path game --script res://tests/smoke.gd
+          RUN_CHECKED_STRICT=1 python scripts/run_checked.py 90 -- "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --headless --path game --script res://tests/mobile_controls_test.gd
           GODOT="$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64"
           python scripts/test_lan.py "$GODOT"
           python scripts/run_checked.py 120 -- "$GODOT" --headless --path game --export-debug Android

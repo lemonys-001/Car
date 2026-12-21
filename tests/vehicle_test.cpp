@@ -47,6 +47,39 @@ int main() {
     for(int i=0; i<180; ++i) v.advance(1.0/60);
     std::cout << "Steering displacement: " << v.nodes()[0].position.x-start << '\n';
     assert(std::abs(v.nodes()[0].position.x-start) > 0.1);
+    // Analog steering is rate limited, returns to centre and uses a smaller
+    // road-wheel angle at speed. Ackermann gives the inside wheel more lock.
+    VehiclePhysics steering;
+    steering.reset({30,0,-40});
+    steering.set_controls(0.5,0,0);
+    steering.advance(1.0/60);
+    assert(steering.steering_angle(2)>0 && steering.steering_angle(2)<0.06);
+    for(int i=0;i<60;++i) steering.advance(1.0/60);
+    double half_angle=steering.steering_angle(2);
+    assert(half_angle>0.1 && half_angle<0.35);
+    steering.set_controls(1,0,0);
+    for(int i=0;i<60;++i) steering.advance(1.0/60);
+    double full_angle=steering.steering_angle(2);
+    assert(full_angle>half_angle && steering.steering_angle(3)>full_angle);
+    assert(steering.steering_angle(3)<=0.60+1e-9);
+    steering.set_controls(0,0,0);
+    for(int i=0;i<60;++i) steering.advance(1.0/60);
+    assert(std::abs(steering.steering_angle(2))<1e-6);
+    VehiclePhysics fast;
+    fast.reset({30,0,-40});
+    fast.apply_impulse({0,0,820.0*25});
+    fast.set_controls(1,0,0);
+    for(int i=0;i<60;++i) fast.advance(1.0/60);
+    assert(fast.steering_angle(2)<full_angle*0.8);
+    for (double throttle: {-1.0,1.0}) {
+        VehiclePhysics turning;
+        turning.reset({30,0,-30});
+        turning.set_controls(0.7,throttle,0);
+        for(int i=0;i<60;++i) turning.advance(1.0/60);
+        auto n=turning.nodes();
+        double yaw=(n[2].position.x+n[3].position.x)-(n[0].position.x+n[1].position.x);
+        assert(yaw*throttle>0.05); // reversing changes yaw without flipping controls
+    }
     double distances[3]{};
     for (int kind=0; kind<3; ++kind) {
         v.set_variant(kind); v.reset({30,0,-30}); v.set_controls(0,1,0);
