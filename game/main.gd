@@ -173,6 +173,21 @@ func box(pos: Vector3, size: Vector3, color: Color, angle := 0.0) -> void:
 	instance.rotation.x = angle
 	map_root.add_child(instance)
 
+# Camera-only colliders mirror native arena obstacles. They do not replace or
+# participate in the native soft-body collision solver.
+func camera_blocker(pos: Vector3, extent: Vector3, angle := 0.0) -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = 128
+	body.collision_mask = 0
+	body.position = pos
+	body.rotation.x = angle
+	var shape := CollisionShape3D.new()
+	var box_shape := BoxShape3D.new()
+	box_shape.size = extent
+	shape.shape = box_shape
+	body.add_child(shape)
+	map_root.add_child(body)
+
 func build_world() -> void:
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55, -35, 0)
@@ -242,6 +257,14 @@ func rebuild_map(kind: int) -> void:
 	map_root = Node3D.new()
 	add_child(map_root)
 	if selected_map == 0:
+		camera_blocker(Vector3(0, -0.1, 0), Vector3(160, 0.2, 160))
+		camera_blocker(Vector3(0, 2, 24.5), Vector3(8, 4, 1))
+		camera_blocker(Vector3(-15, 1.5, 10), Vector3(2, 3, 6))
+		camera_blocker(Vector3(14, 1.5, -7), Vector3(2, 3, 6))
+		camera_blocker(Vector3(-6, 0.9, -15), Vector3(8, 0.2, 10.2), -atan(0.2))
+		for side in [-1, 1]:
+			camera_blocker(Vector3(side * 78, 0.5, 0), Vector3(0.5, 1, 156))
+			camera_blocker(Vector3(0, 0.5, side * 78), Vector3(156, 1, 0.5))
 		box(Vector3(0, -0.12, 0), Vector3(160, 0.2, 160), Color(0.28, 0.38, 0.27))
 		box(Vector3(0, -0.01, 0), Vector3(14, 0.025, 150), Color(0.19, 0.21, 0.23))
 		box(Vector3(0, 0.005, 0), Vector3(150, 0.02, 14), Color(0.19, 0.21, 0.23))
@@ -900,9 +923,11 @@ func _process(delta: float) -> void:
 	if camera_mode == 3 or inspecting:
 		var focus: Vector3 = target + Vector3.UP * 0.6
 		var query := PhysicsRayQueryParameters3D.create(focus, desired)
+		query.collision_mask = 128
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
 		if not hit.is_empty(): desired = hit.position + hit.normal * 0.25
-		desired.y = maxf(desired.y, 0.35)
+		var ground_height := terrain_height(desired.x, desired.z) if selected_map == 1 else 0.0
+		desired.y = maxf(desired.y, ground_height + 0.35)
 	camera.position = desired if camera_mode in [1, 2] and not inspecting else camera.position.lerp(desired, minf(delta * 5, 1.0))
 	var look_target: Vector3 = desired + forward * 15.0 if camera_mode in [1, 2] and not inspecting else target + Vector3.UP * 0.6
 	if camera.position.distance_to(look_target) > 0.1:

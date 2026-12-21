@@ -15,10 +15,8 @@ var variant := -1
 var steering_angles := Vector2.ZERO
 var headlights := false
 var braking := false
-var front_lamp_failed := false
 var beams: Array[SpotLight3D] = []
 var brake_lights: Array[OmniLight3D] = []
-var last_offsets := PackedVector3Array()
 
 func _ready() -> void:
 	mesh_instance = Node3D.new()
@@ -91,7 +89,7 @@ func prepare_sedan() -> void:
 					if transform_to_vehicle.basis.determinant() < 0.0: tangents[i + 3] = -tangents[i + 3]
 				arrays[Mesh.ARRAY_TANGENT] = tangents
 			# Godot's imported custom channels have format flags that are not
-			# retained by surface_get_arrays(). None are used by this shader.
+			# retained by surface_get_arrays(). They are not used by this mesh.
 			for channel in range(Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM3 + 1): arrays[channel] = null
 			arrays[Mesh.ARRAY_BONES] = null
 			arrays[Mesh.ARRAY_WEIGHTS] = null

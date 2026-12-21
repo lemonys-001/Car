@@ -44,6 +44,7 @@ func run_test() -> void:
 	for wheel in car.view.wheel_instances:
 		check(wheel.get_child_count() > 0, "each wheel contains imported model geometry")
 	var initial_body_origin: Vector3 = car.view.mesh_instance.global_position
+	car.view._process(0.0)
 	for i in 4:
 		check(car.view.wheel_instances[i].global_position.distance_to(car.view.points[8 + i]) < 0.01, "wheel pivot follows simulated wheel")
 	await capture("02-driving-hud")
@@ -52,10 +53,10 @@ func run_test() -> void:
 	var center: Vector3 = car.view.center() + Vector3.UP * 0.6
 	var front: Vector3 = car.view.forward()
 	var right := Vector3(front.z, 0, -front.x).normalized()
-	scene.camera.position = center + front * 6.5 + right * 4.0 + Vector3.UP * 2.2
+	scene.camera.position = center + front * 4.6 + right * 2.9 + Vector3.UP * 1.5
 	scene.camera.look_at(center)
 	await capture("03-front-three-quarter")
-	scene.camera.position = center - front * 7.0 - right * 3.0 + Vector3.UP * 2.0
+	scene.camera.position = center - front * 5.0 - right * 2.6 + Vector3.UP * 1.5
 	scene.camera.look_at(center)
 	await capture("04-rear-three-quarter")
 	scene.set_process(true)
@@ -79,6 +80,7 @@ func run_test() -> void:
 	check(max_gap_change > 0.01, "wheel suspension moves relative to the chassis")
 	await capture("05-crash-site")
 	scene.toggle_inspection()
+	scene._process(1.0 / 60.0)
 	check(scene.inspecting and scene.inspection_label.visible, "damage inspection opens")
 	await process_frame
 	check("FAILED BEAMS" in scene.inspection_label.text, "damage inspector reports beam state")
