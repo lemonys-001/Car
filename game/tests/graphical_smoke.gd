@@ -42,7 +42,12 @@ func run_test() -> void:
 	await process_frame
 	check(car.view.mesh_instance.get_child_count() > 20, "detailed sedan body and interior parts loaded")
 	check(car.view.deform_parts.size() > 20, "one imported body made from detailed original surfaces")
-	check(car.view.find_children("*", "ImmediateMesh", true, false).is_empty(), "no primitive jelly chassis")
+	var body_roots := 0
+	for child in car.view.get_children():
+		if child == car.view.mesh_instance: body_roots += 1
+	check(body_roots == 1, "exactly one imported body root per vehicle")
+	for node in car.view.find_children("*", "MeshInstance3D", true, false):
+		check(not (node.mesh is ImmediateMesh) and not (node.mesh is CylinderMesh), "no primitive jelly chassis or cylinder wheels")
 	for wheel in car.view.wheel_instances:
 		check(wheel.get_child_count() > 0, "each wheel contains imported model geometry")
 	var initial_body_origin: Vector3 = car.view.mesh_instance.global_position
@@ -97,7 +102,16 @@ func run_test() -> void:
 			max_vertex_change = maxf(max_vertex_change, change)
 	print("Imported vertices changed: ", moved_vertices, "; largest displacement: ", max_vertex_change)
 	check(moved_vertices > 100 and max_vertex_change > 0.0003, "actual crash changes detailed imported vertices")
+	# Frame the actual damaged vehicle closely for inspection; no substitute
+	# geometry or staged damage is introduced for this screenshot.
+	scene.set_process(false)
+	center = car.view.center() + Vector3.UP * 0.6
+	front = car.view.forward()
+	right = Vector3(front.z, 0, -front.x).normalized()
+	scene.camera.position = center + front * 4.6 + right * 2.9 + Vector3.UP * 1.5
+	scene.camera.look_at(center)
 	await capture("05-crash-site")
+	scene.set_process(true)
 	scene.toggle_inspection()
 	scene._process(1.0 / 60.0)
 	check(scene.inspecting and scene.inspection_label.visible, "damage inspection opens")
