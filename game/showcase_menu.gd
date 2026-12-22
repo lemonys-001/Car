@@ -136,6 +136,7 @@ func build(owner_game: Node) -> void:
 		["PICKUP", "1276 kg  /  AWD  /  heavy", 2],
 	]:
 		var card: Button = game.button(garage, entry[0] + "\n" + entry[1], Callable(self, "select_vehicle").bind(entry[2]))
+		card.name = "VehicleCard%d" % entry[2]
 		card.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		card.custom_minimum_size.y = 66
 	garage.add_child(section_label("Masses represent the simulated node masses; power is not yet calibrated in horsepower.", 12))
