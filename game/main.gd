@@ -184,11 +184,13 @@ func box(pos: Vector3, size: Vector3, color: Color, angle := 0.0) -> void:
 	instance.rotation.x = angle
 	map_root.add_child(instance)
 
-# Camera-only colliders mirror native arena obstacles. They do not replace or
-# participate in the native soft-body collision solver.
+# Static collision mirrors the native arena for the camera (layer 8) and
+# independent rigid bodies (layer 7). It does not replace native vehicle contact.
+const WORLD_DEBRIS_LAYER := 64
+const CAMERA_COLLISION_LAYER := 128
 func camera_blocker(pos: Vector3, extent: Vector3, angle := 0.0) -> void:
 	var body := StaticBody3D.new()
-	body.collision_layer = 128
+	body.collision_layer = WORLD_DEBRIS_LAYER | CAMERA_COLLISION_LAYER
 	body.collision_mask = 0
 	body.position = pos
 	body.rotation.x = angle
@@ -257,7 +259,6 @@ func terrain_height(x: float, z: float) -> float:
 	return 0.6 + 0.45 * sin(x * 0.12) * cos(z * 0.13)
 
 func make_terrain() -> void:
-	if DisplayServer.get_name() == "headless": return
 	const CELLS := 64
 	const STEP := 160.0 / CELLS
 	var vertices := PackedVector3Array()
@@ -278,6 +279,21 @@ func make_terrain() -> void:
 			var c := a + CELLS + 1
 			var d := c + 1
 			indices.append_array(PackedInt32Array([a, c, b, b, c, d]))
+	# Use the same triangulation as the drawn height field for independent
+	# bodies and camera rays, including in headless physics tests.
+	var faces := PackedVector3Array()
+	for vertex_index in indices: faces.append(vertices[vertex_index])
+	var terrain_collision := ConcavePolygonShape3D.new()
+	terrain_collision.set_faces(faces)
+	var terrain_body := StaticBody3D.new()
+	terrain_body.name = "OffRoadCollision"
+	terrain_body.collision_layer = WORLD_DEBRIS_LAYER | CAMERA_COLLISION_LAYER
+	terrain_body.collision_mask = 0
+	var terrain_shape := CollisionShape3D.new()
+	terrain_shape.shape = terrain_collision
+	terrain_body.add_child(terrain_shape)
+	map_root.add_child(terrain_body)
+	if DisplayServer.get_name() == "headless": return
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -326,6 +342,9 @@ func rebuild_map(kind: int) -> void:
 	else:
 		make_terrain()
 		for n in [-1, 1]:
+			# Match the native off-road boundary planes at x/z = +/-78.
+			camera_blocker(Vector3(n * 78.25, 1.0, 0), Vector3(0.5, 2, 156))
+			camera_blocker(Vector3(0, 1.0, n * 78.25), Vector3(156, 2, 0.5))
 			box(Vector3(n * 78, 1.0, 0), Vector3(0.5, 2, 156), Color(0.5, 0.45, 0.32))
 			box(Vector3(0, 1.0, n * 78), Vector3(156, 2, 0.5), Color(0.5, 0.45, 0.32))
 	if is_instance_valid(map_select): map_select.select(selected_map)

@@ -134,6 +134,7 @@ jobs:
           python scripts/run_checked.py 30 -- "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --headless --path game --check-only --script res://main.gd
           RUN_CHECKED_STRICT=1 python scripts/run_checked.py 90 -- "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --headless --path game --script res://tests/smoke.gd
           RUN_CHECKED_STRICT=1 python scripts/run_checked.py 90 -- "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --headless --path game --script res://tests/mobile_controls_test.gd
+          RUN_CHECKED_STRICT=1 python scripts/run_checked.py 90 -- "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --headless --path game --script res://tests/world_collision_test.gd
           GODOT="$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64"
           python scripts/test_lan.py "$GODOT"
           python scripts/run_checked.py 120 -- "$GODOT" --headless --path game --export-debug Android
