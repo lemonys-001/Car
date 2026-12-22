@@ -66,8 +66,14 @@ func run_test() -> void:
 	var terrain := cast(scene, Vector3(0, 5, 0), Vector3(0, -5, 0))
 	print("Off-road collision ray: ", terrain)
 	check(not terrain.is_empty() and absf(terrain.position.y - 0.6) < 0.03, "off-road height field has collision")
+	var uneven := cast(scene, Vector3(12.7, 5, -27.1), Vector3(12.7, -5, -27.1))
+	check(not uneven.is_empty() and absf(uneven.position.y - scene.terrain_height(12.7, -27.1)) < 0.02, "off-road mesh approximates native heightfield between vertices")
 	var boundary := cast(scene, Vector3(75, 1, 0), Vector3(80, 1, 0))
 	check(not boundary.is_empty() and absf(boundary.position.x - 78.0) < 0.05, "off-road boundary has collision")
+	var offroad_probe := create_test_body(scene, Vector3(0, 3, 0), Vector3.ZERO, 1.0)
+	for i in 240: await physics_frame
+	check(offroad_probe.global_position.y > 0.80 and offroad_probe.global_position.y < 1.15, "rigid body lands on off-road terrain")
+	offroad_probe.queue_free()
 	scene.queue_free()
 	await process_frame
 	if failures == 0: print("World collision test passed")
