@@ -111,12 +111,13 @@ func run_tests() -> void:
 	check(scene.menu.current_page == "PLAY", "new menu opens on play")
 	scene.menu.show_page("GARAGE")
 	check(scene.menu.current_page == "GARAGE" and scene.menu.pages.GARAGE.visible, "garage navigation works")
-	var preset: OptionButton = scene.menu.pages.GARAGE.find_child("PhysicsPreset", true, false)
-	check(preset != null, "garage has a physics preset selector")
-	if preset != null:
-		preset.item_selected.emit(1)
-		check(scene.selected_vehicle == 1, "preset selection changes gameplay configuration")
-		preset.item_selected.emit(0)
+	for kind in [0, 1, 2]:
+		var card: Button = scene.menu.pages.GARAGE.find_child("VehicleCard%d" % kind, true, false)
+		check(card != null, "vehicle card %d exists" % kind)
+		if card != null:
+			card.pressed.emit()
+			check(scene.selected_vehicle == kind, "vehicle card selects native variant")
+	scene.menu.select_vehicle(0)
 	scene.menu.show_page("MULTIPLAYER")
 	check(scene.menu.pages.MULTIPLAYER.visible and scene.address != null, "multiplayer page contains LAN controls")
 	scene.menu.show_page("SETTINGS")

@@ -36,6 +36,10 @@ func show_page(name: String) -> void:
 	for key in nav_buttons: nav_buttons[key].modulate = Color.WHITE if key == name else Color(0.72, 0.79, 0.82)
 	if is_instance_valid(page_title): page_title.text = "FLEXDRIVE  /  " + name
 
+func select_vehicle(index: int) -> void:
+	game.selected_vehicle = clampi(index, 0, 2)
+	if is_instance_valid(preview): preview.set_vehicle(game.selected_vehicle)
+
 func build(owner_game: Node) -> void:
 	game = owner_game
 	name = "MainMenu"
@@ -44,7 +48,13 @@ func build(owner_game: Node) -> void:
 	backdrop.color = Color(0.018, 0.032, 0.047)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(backdrop)
+	# Render the real vehicle behind the interface, not in a bordered tile.
+	preview = Showcase.new()
+	preview.name = "VehicleShowcase"
+	preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(preview)
 	var frame := MarginContainer.new()
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	frame.add_theme_constant_override("margin_left", 20)
 	frame.add_theme_constant_override("margin_top", 16)
@@ -52,9 +62,11 @@ func build(owner_game: Node) -> void:
 	frame.add_theme_constant_override("margin_bottom", 16)
 	add_child(frame)
 	var layout := HBoxContainer.new()
+	layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layout.add_theme_constant_override("separation", 16)
 	frame.add_child(layout)
 	var sidebar := VBoxContainer.new()
+	sidebar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sidebar.name = "Navigation"
 	sidebar.custom_minimum_size.x = 205
 	sidebar.add_theme_constant_override("separation", 10)
@@ -80,6 +92,7 @@ func build(owner_game: Node) -> void:
 	var quit_button: Button = game.button(sidebar, "EXIT", func(): get_tree().quit())
 	quit_button.custom_minimum_size = Vector2(190, 44)
 	var stage := VBoxContainer.new()
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stage.add_theme_constant_override("separation", 10)
 	layout.add_child(stage)
@@ -87,12 +100,13 @@ func build(owner_game: Node) -> void:
 	page_title.modulate = Color(0.45, 0.80, 0.87)
 	stage.add_child(page_title)
 	var content := HBoxContainer.new()
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_theme_constant_override("separation", 14)
 	stage.add_child(content)
 	var page_panel := PanelContainer.new()
 	page_panel.custom_minimum_size.x = 330
-	page_panel.add_theme_stylebox_override("panel", game.panel_style(Color(0.055, 0.095, 0.12, 0.96), Color(0.14, 0.27, 0.31)))
+	page_panel.add_theme_stylebox_override("panel", game.panel_style(Color(0.025, 0.04, 0.055, 0.88), Color(0.14, 0.27, 0.31)))
 	content.add_child(page_panel)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -114,18 +128,18 @@ func build(owner_game: Node) -> void:
 	var hint := section_label("W / S DRIVE   ·   A / D STEER\nSPACE BRAKE   ·   C CAMERA", 13)
 	hint.modulate = Color(0.68, 0.81, 0.85)
 	play.add_child(hint)
-	var garage := create_page("GARAGE", "STREET SEDAN", "One detailed vehicle is currently available. Drag the preview to rotate it.")
+	var garage := create_page("GARAGE", "VEHICLES", "Choose a vehicle. Drag the live preview to rotate it.")
 	page_stack.add_child(garage)
-	garage.add_child(section_label("MODEL  /  STREET SEDAN", 15))
-	garage.add_child(section_label("Soft-body frame  ·  independent suspension\nOriginal detailed exterior and interior", 14))
-	garage.add_child(section_label("PHYSICS PRESET", 13))
-	var vehicle_select := OptionButton.new()
-	vehicle_select.name = "PhysicsPreset"
-	for label in ["STANDARD", "SPORT TUNE", "HEAVY TUNE"]: vehicle_select.add_item(label)
-	vehicle_select.select(game.selected_vehicle)
-	vehicle_select.item_selected.connect(func(index: int): game.selected_vehicle = index)
-	garage.add_child(vehicle_select)
-	garage.add_child(section_label("Presets change physics only; they do not change the model.", 12))
+	for entry in [
+		["STREET SEDAN", "916 kg  /  AWD  /  standard", 0],
+		["SPORT COUPE", "716 kg  /  AWD  /  sport", 1],
+		["PICKUP", "1276 kg  /  AWD  /  heavy", 2],
+	]:
+		var card: Button = game.button(garage, entry[0] + "\n" + entry[1], Callable(self, "select_vehicle").bind(entry[2]))
+		card.name = "VehicleCard%d" % entry[2]
+		card.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		card.custom_minimum_size.y = 66
+	garage.add_child(section_label("Masses represent the simulated node masses; power is not yet calibrated in horsepower.", 12))
 	game.button(garage, "DRIVE THIS VEHICLE  →", game.start_solo)
 	var multi := create_page("MULTIPLAYER", "LOCAL MULTIPLAYER", "Host or join a session on your local network.")
 	page_stack.add_child(multi)
@@ -179,18 +193,11 @@ func build(owner_game: Node) -> void:
 	fps.select(0 if game.frame_limit == 30 else (1 if game.frame_limit == 60 else 2))
 	fps.item_selected.connect(game.set_frame_limit)
 	settings.add_child(fps)
-	var viewport_panel := VBoxContainer.new()
-	viewport_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	viewport_panel.add_theme_constant_override("separation", 8)
-	content.add_child(viewport_panel)
-	preview = Showcase.new()
-	preview.name = "VehicleShowcase"
-	preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	viewport_panel.add_child(preview)
-	var footer := section_label("STREET SEDAN    ·    DRAG TO ROTATE", 13)
-	footer.modulate = Color(0.57, 0.80, 0.84)
-	viewport_panel.add_child(footer)
+	# Empty transparent region leaves the backdrop visible and draggable.
+	var preview_space := Control.new()
+	preview_space.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preview_space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_child(preview_space)
 	game.status_label = section_label("READY", 12)
 	game.status_label.name = "SessionStatus"
 	game.status_label.modulate = Color(0.65, 0.82, 0.86)

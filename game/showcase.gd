@@ -53,17 +53,26 @@ func _ready() -> void:
 	var camera := Camera3D.new()
 	camera.current = true
 	camera.fov = 33.0
+	# Leave the vehicle unobstructed by the navigation and page panel.
+	camera.h_offset = -1.5
 	preview_root.add_child(camera)
 	camera.position = Vector3(5.3, 2.65, 6.2)
 	camera.look_at(Vector3(0, 0.75, 0), Vector3.UP)
-	if DisplayServer.get_name() != "headless":
-		var resource: PackedScene = load("res://assets/sedan.glb")
-		if resource == null:
-			push_error("Showcase sedan model could not be loaded")
-		else:
-			model = resource.instantiate() as Node3D
-			model.name = "SedanPreview"
-			preview_root.add_child(model)
+	set_vehicle(0)
+
+func set_vehicle(kind: int) -> void:
+	if not is_instance_valid(preview_root): return
+	var paths := ["res://assets/sedan.glb", "res://assets/rally_coupe_basalto.glb", "res://assets/rally_pickup_cuscuz.glb"]
+	var resource: PackedScene = load(paths[clampi(kind, 0, 2)])
+	if resource == null:
+		push_error("Showcase vehicle model could not be loaded")
+		return
+	if is_instance_valid(model):
+		preview_root.remove_child(model)
+		model.queue_free()
+	model = resource.instantiate() as Node3D
+	model.name = "VehiclePreview"
+	preview_root.add_child(model)
 
 func handle_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:

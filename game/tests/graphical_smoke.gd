@@ -44,6 +44,12 @@ func run_test() -> void:
 		scene.menu.preview.handle_input(press)
 		check(absf(scene.menu.preview.model.rotation.y - preview_before) > 0.4, "drag rotates the actual showcase vehicle")
 	await capture("00-garage")
+	for kind in [1, 2]:
+		scene.menu.select_vehicle(kind)
+		await process_frame
+		check(scene.selected_vehicle == kind and is_instance_valid(scene.menu.preview.model), "distinct model selected in garage")
+		await capture("09-coupe-showroom" if kind == 1 else "10-pickup-showroom")
+	scene.menu.select_vehicle(0)
 	scene.menu.show_page("PLAY")
 	if not scene.has_method("start_solo"):
 		push_error("GRAPHICS TEST: main script did not load")
@@ -103,8 +109,20 @@ func run_test() -> void:
 	# Render the actual landscape touch overlay on the desktop renderer; this
 	# is not represented as an Android device or touchscreen verification.
 	scene.mobile_controls.set_active(true)
+	# Measure over the entire drive, including these manually advanced ticks.
+	# On fast runners the car may already hit the wall before the later
+	# frame-driven loop starts; sampling only that loop made it vacuous.
+	var initial_wheel_angle: float = car.view.wheel_angle
+	var initial_gap: float = car.sim.positions()[0].y - car.sim.positions()[8].y
+	var max_gap_change := 0.0
+	var wheel_rotated := false
 	scene.touch_controls.forward = true
-	for i in 75: scene._physics_process(1.0 / 60.0)
+	for i in 75:
+		scene._physics_process(1.0 / 60.0)
+		car.view._process(1.0 / 60.0)
+		var positions: PackedVector3Array = car.sim.positions()
+		max_gap_change = maxf(max_gap_change, absf(positions[0].y - positions[8].y - initial_gap))
+		wheel_rotated = wheel_rotated or absf(car.view.wheel_angle - initial_wheel_angle) > 0.05
 	car.view._process(0.1)
 	scene._process(0.1)
 	await capture("06-simulated-mobile-landscape")
@@ -112,10 +130,6 @@ func run_test() -> void:
 	scene.mobile_controls.set_active(false)
 	var initial_positions: PackedVector3Array = car.sim.positions().duplicate()
 	var initial_span: float = initial_positions[0].distance_to(initial_positions[7])
-	var initial_wheel_angle: float = car.view.wheel_angle
-	var initial_gap: float = car.sim.positions()[0].y - car.sim.positions()[8].y
-	var max_gap_change := 0.0
-	var wheel_rotated := false
 	scene.touch_controls.forward = true
 	var deadline := Time.get_ticks_msec() + 12000
 	while car.sim.damage() <= 0.025 and Time.get_ticks_msec() < deadline:
@@ -221,6 +235,41 @@ func run_test() -> void:
 		scene.camera.position = center + front * 4.6 + right * 2.9 + Vector3.UP * 1.5 if impact == "front" else center + right * 5.3 + Vector3.UP * 1.7
 		scene.camera.look_at(center)
 		await capture("07-front-impact" if impact == "front" else "08-side-impact")
+	# Exercise each additional imported body against the real native wall.
+	# A vertex must move, then reset must restore its original mesh resource.
+	for kind in [1, 2]:
+		car.sim.set_variant(kind)
+		car.sim.reset(Vector3(0, 0, 20.0))
+		car.view.set_variant(kind)
+		for wheel in car.view.wheel_instances:
+			check(wheel.get_child_count() > 0, "variant %d has four rendered wheels" % kind)
+		check(car.view.deform_parts.size() > 3, "variant %d has separate deformable panels" % kind)
+		for i in 120: car.sim.advance(1.0 / 60.0)
+		car.sim.apply_impulse(Vector3(0, 0, 18000))
+		for i in 180: car.sim.advance(1.0 / 60.0)
+		car.view.set_state(car.sim.positions(), true, car.sim.velocities())
+		car.view.set_damage(car.sim.damage())
+		car.view._process(0.2)
+		check(car.sim.damage() > 0.001 and car.view.deformation_active, "variant %d impact deforms body" % kind)
+		var max_vertex_delta := 0.0
+		for part in car.view.deform_parts:
+			var original: PackedVector3Array = part.source.arrays[Mesh.ARRAY_VERTEX]
+			var deformed: PackedVector3Array = part.instance.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			for i in original.size(): max_vertex_delta = maxf(max_vertex_delta, original[i].distance_to(deformed[i]))
+		check(max_vertex_delta > 0.001, "variant %d actual vertices moved" % kind)
+		car.sim.reset(Vector3(0, 0, -8))
+		car.view.set_damage(0.0)
+		car.view._process(0.2)
+		for part in car.view.deform_parts: check(part.instance.mesh == part.source.mesh, "variant repair restores mesh")
+		for i in 180: car.sim.advance(1.0 / 60.0)
+		car.view.set_state(car.sim.positions(), true, car.sim.velocities())
+		car.view._process(0.2)
+		center = car.view.center() + Vector3.UP * 0.6
+		front = car.view.forward()
+		right = Vector3(front.z, 0, -front.x).normalized()
+		scene.camera.position = center + front * 5.2 + right * 3.3 + Vector3.UP * 1.7
+		scene.camera.look_at(center)
+		await capture("11-coupe-driving" if kind == 1 else "12-pickup-driving")
 	scene.set_physics_process(true)
 	scene.set_process(true)
 	scene.leave_game()
