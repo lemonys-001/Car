@@ -285,6 +285,9 @@ func make_terrain() -> void:
 	for vertex_index in indices: faces.append(vertices[vertex_index])
 	var terrain_collision := ConcavePolygonShape3D.new()
 	terrain_collision.set_faces(faces)
+	# Concave terrain is a thin surface; accept contacts from both sides so
+	# winding differences do not make the heightfield invisible to debris.
+	terrain_collision.backface_collision = true
 	var terrain_body := StaticBody3D.new()
 	terrain_body.name = "OffRoadCollision"
 	terrain_body.collision_layer = WORLD_DEBRIS_LAYER | CAMERA_COLLISION_LAYER

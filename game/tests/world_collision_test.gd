@@ -64,6 +64,7 @@ func run_test() -> void:
 	await physics_frame
 	await physics_frame
 	var terrain := cast(scene, Vector3(0, 5, 0), Vector3(0, -5, 0))
+	print("Off-road collision ray: ", terrain)
 	check(not terrain.is_empty() and absf(terrain.position.y - 0.6) < 0.03, "off-road height field has collision")
 	var boundary := cast(scene, Vector3(75, 1, 0), Vector3(80, 1, 0))
 	check(not boundary.is_empty() and absf(boundary.position.x - 78.0) < 0.05, "off-road boundary has collision")
