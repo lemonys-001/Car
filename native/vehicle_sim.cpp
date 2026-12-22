@@ -5,6 +5,7 @@
 #include <godot_cpp/variant/packed_vector3_array.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
 #include <godot_cpp/variant/array.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/basis.hpp>
 #include <algorithm>
 using namespace godot;
@@ -38,6 +39,7 @@ protected:
         ClassDB::bind_method(D_METHOD("wheel_slip_angle", "wheel"), &FlexVehicle::wheel_slip_angle);
         ClassDB::bind_method(D_METHOD("wheel_surface", "wheel"), &FlexVehicle::wheel_surface);
         ClassDB::bind_method(D_METHOD("attachment_group", "end"), &FlexVehicle::attachment_group);
+        ClassDB::bind_method(D_METHOD("take_fractures"), &FlexVehicle::take_fractures);
         ClassDB::bind_method(D_METHOD("deform_surface", "arrays", "offsets"), &FlexVehicle::deform_surface);
     }
 public:
@@ -138,6 +140,28 @@ public:
     double rpm() const { return physics.rpm(); }
     int gear() const { return physics.gear(); }
     double damage() const { return physics.damage(); }
+    Array take_fractures() {
+        Array result;
+        for (const auto &event : physics.take_fractures()) {
+            Dictionary item;
+            item["beam"] = static_cast<int64_t>(event.beam);
+            item["node_a"] = static_cast<int64_t>(event.a);
+            item["node_b"] = static_cast<int64_t>(event.b);
+            // These describe solver beam regions, not detachable mesh parts.
+            const auto a=event.a, b=event.b;
+            const bool frame_tip_rear=(a<8 && b>=12 && b<16) || (b<8 && a>=12 && a<16);
+            const bool frame_tip_front=(a<8 && b>=16 && b<20) || (b<8 && a>=16 && a<20);
+            const bool wheel=(a>=8 && a<12) || (b>=8 && b<12);
+            item["region"] = frame_tip_front ? "front_attachment" : (frame_tip_rear ? "rear_attachment" : (wheel ? "suspension" : "structure"));
+            item["position_a"] = Vector3(event.position_a.x,event.position_a.y,event.position_a.z);
+            item["position_b"] = Vector3(event.position_b.x,event.position_b.y,event.position_b.z);
+            item["velocity_a"] = Vector3(event.velocity_a.x,event.velocity_a.y,event.velocity_a.z);
+            item["velocity_b"] = Vector3(event.velocity_b.x,event.velocity_b.y,event.velocity_b.z);
+            item["strain"] = event.strain;
+            result.push_back(item);
+        }
+        return result;
+    }
     int broken_beams() const { return physics.broken_beams(); }
     int beam_count() const { return physics.beam_count(); }
     void collide(const Ref<FlexVehicle>& other) { if (other.is_valid()) physics.collide(other->physics); }

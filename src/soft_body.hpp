@@ -35,6 +35,17 @@ struct Beam {
     bool broken = false;
 };
 
+// A fracture is recorded once, at the substep where a real solver beam
+// breaks. Endpoint positions and velocities are world-space values from that
+// same instant; callers can derive component linear and angular momentum
+// without guessing from a later render frame.
+struct BeamFracture {
+    std::size_t beam, a, b;
+    Vec3 position_a, position_b;
+    Vec3 velocity_a, velocity_b;
+    double strain;
+};
+
 // Plane equation dot(normal, position) >= offset. Normal must be unit length.
 struct Plane {
     Vec3 normal;
@@ -45,12 +56,17 @@ struct Plane {
 
 class SoftBody {
     std::vector<Vec3> force_scratch_;
+    // Bounded by the number of beams: a broken beam cannot fracture twice.
+    std::vector<BeamFracture> fractures_;
 public:
     std::vector<Node> nodes;
     std::vector<Beam> beams;
     std::size_t add_node(Vec3 position, double mass, double radius = 0.1);
     void add_beam(std::size_t a, std::size_t b, double stiffness, double damping,
                   double yield_strain, double break_strain);
+    // Transfer pending events to the caller; subsequent calls return only
+    // fractures that happened after the last drain. Resetting the body clears them.
+    std::vector<BeamFracture> take_fractures();
     // Semi-implicit Euler with bounded fixed substeps. Throws for invalid input.
     void step(double dt, const std::vector<Plane>& planes,
               Vec3 gravity = {0, -9.81, 0}, double max_substep = 1.0 / 1000.0);

@@ -21,10 +21,24 @@ int main() {
     plastic.nodes[1].position.x = 1.3;
     plastic.step(0.1, {}, {0,0,0});
     assert(plastic.beams[0].rest_length > 1.01);
-    // Large strain breaks a beam.
+    // Large strain breaks a beam and records the state at that exact
+    // substep. Later steps do not duplicate the event.
+    assert(plastic.take_fractures().empty());
     plastic.nodes[1].position.x = 3;
+    plastic.nodes[0].velocity = {1, 2, 3};
+    plastic.nodes[1].velocity = {4, 5, 6};
+    const Vec3 position_a=plastic.nodes[0].position;
     plastic.step(0.001, {}, {0,0,0});
     assert(plastic.beams[0].broken);
+    plastic.step(0.01, {}, {0,0,0});
+    auto events=plastic.take_fractures();
+    assert(events.size()==1 && events[0].beam==0 && events[0].a==0 && events[0].b==1);
+    assert(length(events[0].position_a-position_a)<1e-12 && events[0].position_b.x==3);
+    assert(events[0].velocity_a.x==1 && events[0].velocity_a.y==2 && events[0].velocity_a.z==3);
+    assert(events[0].velocity_b.x==4 && events[0].velocity_b.y==5 && events[0].velocity_b.z==6);
+    assert(events[0].strain>1 && plastic.take_fractures().empty());
+    plastic.step(0.01, {}, {0,0,0});
+    assert(plastic.take_fractures().empty());
     // A falling node is held above a floor and does not acquire downward speed.
     SoftBody falling; falling.add_node({0,1,0}, 1, 0.1);
     for (int i=0; i<200; ++i) falling.step(0.01, {{{0,1,0}, 0, 0, 0.5}});

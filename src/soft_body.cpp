@@ -27,6 +27,11 @@ void SoftBody::add_beam(std::size_t a, std::size_t b, double stiffness, double d
     if (len < 1e-9) throw std::invalid_argument("zero-length beam");
     beams.push_back({a, b, len, stiffness, damping, yield_strain, break_strain, len, false});
 }
+std::vector<BeamFracture> SoftBody::take_fractures() {
+    std::vector<BeamFracture> result;
+    result.swap(fractures_);
+    return result;
+}
 void SoftBody::step(double dt, const std::vector<Plane>& planes, Vec3 gravity, double max_substep) {
     if (!std::isfinite(dt) || dt < 0 || dt > 1 || !finite(gravity) ||
         !std::isfinite(max_substep) || max_substep < 1e-6 || max_substep > 1)
@@ -44,14 +49,18 @@ void SoftBody::step(double dt, const std::vector<Plane>& planes, Vec3 gravity, d
     auto& forces = force_scratch_;
     for (int s = 0; s < count; ++s) {
         for (std::size_t i = 0; i < nodes.size(); ++i) forces[i] = gravity * nodes[i].mass;
-        for (auto& beam : beams) {
+        for (std::size_t beam_index=0; beam_index<beams.size(); ++beam_index) {
+            auto& beam=beams[beam_index];
             if (beam.broken) continue;
             auto& a = nodes[beam.a]; auto& b = nodes[beam.b];
             const Vec3 delta = b.position - a.position;
             const double len = length(delta);
             if (len < 1e-9) continue;
-            if (std::abs(len - beam.original_length) / beam.original_length > beam.break_strain) {
+            const double original_strain=(len - beam.original_length) / beam.original_length;
+            if (std::abs(original_strain) > beam.break_strain) {
                 beam.broken = true;
+                fractures_.push_back({beam_index, beam.a, beam.b, a.position, b.position,
+                                      a.velocity, b.velocity, original_strain});
                 continue;
             }
             const double strain = (len - beam.rest_length) / beam.rest_length;

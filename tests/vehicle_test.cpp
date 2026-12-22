@@ -20,9 +20,27 @@ int main() {
         if (impact_speed==2.0) assert(rear[0]==0 && front[0]==0);
         else if (direction>0) assert(front[0]>0 && rear[0]==0);
         else assert(rear[0]>0 && front[0]==0);
+        const auto fractures=impact.take_fractures();
+        assert(fractures.size()==static_cast<std::size_t>(impact.broken_beams()));
+        for (const auto &event:fractures) {
+            assert(event.a<20 && event.b<20 && event.beam<static_cast<std::size_t>(impact.beam_count()));
+            assert(std::isfinite(event.strain) && length(event.position_b-event.position_a)>0);
+        }
+        assert(impact.take_fractures().empty());
         impact.reset({0,0,-8});
+        assert(impact.take_fractures().empty());
         assert(impact.attachment_group(0)[0]==0 && impact.attachment_group(1)[0]==0);
     }
+    // Reset also discards undrained pending events, not just drained ones.
+    VehiclePhysics pending;
+    pending.reset({0,0,21.5});
+    double pending_mass=0;
+    for (const auto &node:pending.nodes()) pending_mass+=node.mass;
+    pending.apply_impulse({0,0,pending_mass*80});
+    for(int i=0;i<180;++i) pending.advance(1.0/60);
+    assert(pending.broken_beams()>0);
+    pending.reset({0,0,-8});
+    assert(pending.broken_beams()==0 && pending.take_fractures().empty());
     VehiclePhysics v;
     assert(v.nodes().size() == 20);
     assert(v.beam_count() == 72 && v.broken_beams() == 0);

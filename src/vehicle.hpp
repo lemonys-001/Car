@@ -368,6 +368,7 @@ public:
         }
         return {broken,total};
     }
+    std::vector<BeamFracture> take_fractures() { return body.take_fractures(); }
     int broken_beams() const {
         int count=0;
         for (const auto &beam : body.beams) if (beam.broken) ++count;

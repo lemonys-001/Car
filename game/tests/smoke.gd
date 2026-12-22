@@ -107,6 +107,19 @@ func run_tests() -> void:
 	vehicle.advance(1.0 / 60.0)
 	check(is_finite(vehicle.wheel_slip_ratio(0)), "native tire slip is available")
 	vehicle.set_handbrake(0.0)
+	# Real native beam-failure events carry their original substep state and
+	# are drained exactly once; these events do not yet detach a visual part.
+	vehicle.reset(Vector3(0, 0, 21.5))
+	vehicle.apply_impulse(Vector3(0, 0, 916.0 * 80.0))
+	for i in 180: vehicle.advance(1.0 / 60.0)
+	var fractures: Array = vehicle.take_fractures()
+	check(fractures.size() > 0 and fractures.size() == vehicle.broken_beams(), "native fracture events match actual failed beams")
+	for event in fractures:
+		check(event.has("beam") and event.has("region") and event.has("position_a") and event.has("velocity_b"), "fracture event contains beam and endpoint state")
+		check(event.position_a is Vector3 and event.velocity_b is Vector3 and event.position_a.is_finite() and event.velocity_b.is_finite(), "fracture event carries finite world-space data")
+	check(vehicle.take_fractures().is_empty(), "fracture events drain once")
+	vehicle.reset(Vector3(0, 0, -8))
+	check(vehicle.take_fractures().is_empty(), "repair clears fracture events")
 	var scene = load("res://main.tscn").instantiate()
 	root.add_child(scene)
 	await process_frame
