@@ -72,7 +72,12 @@ func run_test() -> void:
 	check(not boundary.is_empty() and absf(boundary.position.x - 78.0) < 0.05, "off-road boundary has collision")
 	var offroad_probe := create_test_body(scene, Vector3(0, 3, 0), Vector3.ZERO, 1.0)
 	for i in 240: await physics_frame
-	check(offroad_probe.global_position.y > 0.80 and offroad_probe.global_position.y < 1.15, "rigid body lands on off-road terrain")
+	# The probe can roll down the sloped surface. Compare against the terrain
+	# at its final position rather than assuming it remains at the spawn point.
+	var probe_position: Vector3 = offroad_probe.global_position
+	var clearance: float = probe_position.y - scene.terrain_height(probe_position.x, probe_position.z)
+	print("Off-road probe: ", probe_position, " clearance: ", clearance)
+	check(clearance > 0.20 and clearance < 0.65, "rigid body lands on off-road terrain")
 	offroad_probe.queue_free()
 	scene.queue_free()
 	await process_frame
