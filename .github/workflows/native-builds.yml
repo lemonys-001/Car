@@ -145,6 +145,8 @@ jobs:
           python scripts/annotate_preview.py dist/qa/00-garage.png
           python scripts/annotate_preview.py dist/qa/09-coupe-showroom.png
           python scripts/annotate_preview.py dist/qa/10-pickup-showroom.png
+          python scripts/annotate_preview.py dist/qa/11-coupe-driving.png
+          python scripts/annotate_preview.py dist/qa/12-pickup-driving.png
           python scripts/annotate_preview.py dist/qa/03-front-three-quarter.png
           python scripts/annotate_preview.py dist/qa/05-crash-site.png
           python scripts/annotate_preview.py dist/qa/06-simulated-mobile-landscape.png

@@ -261,6 +261,15 @@ func run_test() -> void:
 		car.view.set_damage(0.0)
 		car.view._process(0.2)
 		for part in car.view.deform_parts: check(part.instance.mesh == part.source.mesh, "variant repair restores mesh")
+		for i in 180: car.sim.advance(1.0 / 60.0)
+		car.view.set_state(car.sim.positions(), true, car.sim.velocities())
+		car.view._process(0.2)
+		center = car.view.center() + Vector3.UP * 0.6
+		front = car.view.forward()
+		right = Vector3(front.z, 0, -front.x).normalized()
+		scene.camera.position = center + front * 5.2 + right * 3.3 + Vector3.UP * 1.7
+		scene.camera.look_at(center)
+		await capture("11-coupe-driving" if kind == 1 else "12-pickup-driving")
 	scene.set_physics_process(true)
 	scene.set_process(true)
 	scene.leave_game()
