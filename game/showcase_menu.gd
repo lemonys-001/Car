@@ -180,6 +180,12 @@ func build(owner_game: Node) -> void:
 	lighting.select(game.lighting_preset)
 	lighting.item_selected.connect(game.apply_lighting)
 	settings.add_child(lighting)
+	var abs_toggle := CheckButton.new()
+	abs_toggle.name = "ABSSetting"
+	abs_toggle.text = "ABS (HOST SETTING IN LAN)"
+	abs_toggle.button_pressed = game.abs_enabled
+	abs_toggle.toggled.connect(game.set_abs_enabled)
+	settings.add_child(abs_toggle)
 	game.mobile_slider(settings, "STEERING SENSITIVITY", 0.3, 2.0, game.steering_sensitivity, game.set_steering_sensitivity)
 	game.mobile_slider(settings, "ORBIT CAMERA SENSITIVITY", 0.25, 3.0, game.camera_sensitivity, func(v: float): game.camera_sensitivity = v; game.save_settings())
 	if OS.has_feature("mobile"):

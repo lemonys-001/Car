@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'src/**'
+      - 'tests/**'
+      - 'Makefile'
       - 'native/**'
       - 'game/**'
       - 'windows/**'
@@ -12,6 +14,8 @@ on:
   pull_request:
     paths:
       - 'src/**'
+      - 'tests/**'
+      - 'Makefile'
       - 'native/**'
       - 'game/**'
       - 'windows/**'
@@ -19,6 +23,12 @@ on:
       - '.github/workflows/native-builds.yml'
 
 jobs:
+  native-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run native solver, vehicle and tire tests
+        run: make test
   windows:
     runs-on: windows-latest
     steps:

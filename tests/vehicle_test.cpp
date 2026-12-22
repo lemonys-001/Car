@@ -5,6 +5,24 @@
 using namespace flexdrive;
 
 int main() {
+    // Expose actual front/rear attachment beam failures without inventing
+    // detachment: low-speed impacts must leave both groups intact, while an
+    // extreme directed impact breaks connections on the struck end only.
+    for (int direction : {-1, 1}) for (double impact_speed : {2.0, 80.0}) {
+        VehiclePhysics impact;
+        impact.reset({0,0,direction > 0 ? 21.5 : 28.5});
+        double mass=0;
+        for (const auto &node : impact.nodes()) mass+=node.mass;
+        impact.apply_impulse({0,0,mass*impact_speed*direction});
+        for(int i=0;i<180;++i) impact.advance(1.0/60);
+        auto rear=impact.attachment_group(0), front=impact.attachment_group(1);
+        assert(rear[1]==12 && front[1]==12);
+        if (impact_speed==2.0) assert(rear[0]==0 && front[0]==0);
+        else if (direction>0) assert(front[0]>0 && rear[0]==0);
+        else assert(rear[0]>0 && front[0]==0);
+        impact.reset({0,0,-8});
+        assert(impact.attachment_group(0)[0]==0 && impact.attachment_group(1)[0]==0);
+    }
     VehiclePhysics v;
     assert(v.nodes().size() == 20);
     assert(v.beam_count() == 72 && v.broken_beams() == 0);

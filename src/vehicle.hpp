@@ -1,6 +1,8 @@
 #pragma once
 #include "soft_body.hpp"
+#include "tire.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace flexdrive {
@@ -15,6 +17,11 @@ class VehiclePhysics {
     double fixed_step = 1.0 / 500.0;
     int variant = 0;
     int map = 0;
+    double wheel_spin[4]{};
+    double wheel_slip_ratio_[4]{};
+    double wheel_slip_angle_[4]{};
+    double handbrake = 0;
+    bool abs_enabled = true;
     static double terrain_height(double x, double z) {
         return 0.6 + 0.45 * std::sin(x * 0.12) * std::cos(z * 0.13);
     }
@@ -51,6 +58,9 @@ class VehiclePhysics {
         Vec3 frame_up=norm(Vec3{frame_forward.y*frame_side.z-frame_forward.z*frame_side.y,
                                frame_forward.z*frame_side.x-frame_forward.x*frame_side.z,
                                frame_forward.x*frame_side.y-frame_forward.y*frame_side.x});
+        double normal_load[4]{};
+        double total_mass=0;
+        for (const auto &node : body.nodes) total_mass += node.mass;
         for (int i=0;i<4;++i) {
             Node &anchor=body.nodes[i], &wheel=body.nodes[8+i];
             Vec3 desired=anchor.position + frame_side*(i%2 ? 0.18 : -0.18) + frame_up*(-0.34)
@@ -58,6 +68,11 @@ class VehiclePhysics {
             Vec3 force=(desired-wheel.position)*18000.0 + (anchor.velocity-wheel.velocity)*1400.0;
             const double magnitude=length(force);
             if (magnitude>12000.0) force=force*(12000.0/magnitude);
+            // The guide's vertical force provides a bounded load-transfer
+            // estimate; structural springs share the static vehicle weight.
+            const double static_load=total_mass*9.81/4.0;
+            normal_load[i]=std::clamp(static_load + (-force.y - static_load*0.5)*0.5,
+                                      static_load*0.15, static_load*2.0);
             wheel.velocity += force*(h/wheel.mass);
             anchor.velocity += force*(-h/anchor.mass);
         }
@@ -108,21 +123,44 @@ class VehiclePhysics {
                 wheel.position.z > -10 && wheel.position.z <= -3) {
                 on_platform = std::abs(wheel.position.y - 2.0 - wheel.radius) < 0.06;
             }
+            // Engine and brakes act on a rotating wheel, not directly on the
+            // car. Tire reaction torque feeds back into its angular speed.
+            constexpr double inertia = 2.0;
+            static constexpr double ratios[] = {1.0, 0.78, 0.60, 0.48, 0.38};
+            const int selected = std::max(1, gear());
+            const double motor_torque=drive*(variant == 1 ? 520.0 : (variant == 2 ? 330.0 : 440.0))*ratios[selected-1];
+            wheel_spin[i] += motor_torque*h/inertia;
+            wheel_slip_ratio_[i] = 0.0;
+            wheel_slip_angle_[i] = 0.0;
+            bool locked_under_braking = false;
             if (on_ground || on_ramp || on_platform || on_terrain) {
                 const double angle = i>=2 ? steering_angle(i) : 0.0;
                 Vec3 direction = i>=2 ? forward*std::cos(angle)+right*std::sin(angle) : forward;
-                if (on_terrain) direction = norm(direction - ground_normal * dot(direction, ground_normal));
-                else if (on_ramp && !on_ground) direction = norm(direction - ramp_normal * dot(direction, ramp_normal));
-                Vec3 lateral{direction.z,0,-direction.x};
-                double side=dot(wheel.velocity,lateral);
-                double longitudinal=dot(wheel.velocity,direction);
-                double grip=std::clamp(-side*7.0,-9.0,9.0) * (on_terrain ? 0.7 : 1.0);
-                static constexpr double ratios[] = {1.0, 0.78, 0.60, 0.48, 0.38};
-                const int selected = std::max(1, gear());
-                const double motor=drive*(variant == 1 ? 42.0 : (variant == 2 ? 45.0 : 35.0))*ratios[selected-1] * (on_terrain ? 0.8 : 1.0);
-                double braking=std::clamp(-longitudinal*brake*9.0,-12.0,12.0);
-                wheel.velocity += (direction*(motor+braking)+lateral*grip)*h;
+                Vec3 normal = on_terrain ? ground_normal : (on_ramp && !on_ground ? ramp_normal : Vec3{0,1,0});
+                direction = norm(direction - normal * dot(direction, normal));
+                Vec3 lateral{direction.z*normal.y-direction.y*normal.z,
+                             direction.x*normal.z-direction.z*normal.x,
+                             direction.y*normal.x-direction.x*normal.y};
+                const double side=dot(wheel.velocity,lateral);
+                const double longitudinal=dot(wheel.velocity,direction);
+                const double denom=std::max(2.0,std::abs(longitudinal));
+                const double slip=std::clamp((wheel_spin[i]*wheel.radius-longitudinal)/denom,-3.0,3.0);
+                const double slip_angle=std::atan2(side,denom);
+                wheel_slip_ratio_[i]=slip;
+                wheel_slip_angle_[i]=slip_angle;
+                locked_under_braking = std::abs(longitudinal)>2.0 && slip*longitudinal < -0.25*std::abs(longitudinal);
+                const auto forces=tire_forces(surface_at(wheel.position.x,wheel.position.z), normal_load[i], slip, slip_angle);
+                wheel.velocity += (direction*forces.longitudinal+lateral*forces.lateral)*(h/wheel.mass);
+                wheel_spin[i] -= forces.longitudinal*wheel.radius*h/inertia;
             }
+            // Clamp angular braking impulse to zero so it never accelerates a
+            // stopped wheel backwards. Optional ABS eases service braking on
+            // a locked tire; the rear handbrake intentionally bypasses it.
+            double service = brake;
+            if (abs_enabled && locked_under_braking) service *= 0.35;
+            const double braking_torque=650.0*service + (i<2 ? 1000.0*handbrake : 0.0);
+            const double change=braking_torque*h/inertia;
+            wheel_spin[i] -= std::clamp(wheel_spin[i], -change, change);
         }
         static const std::vector<flexdrive::Plane> bounds={{{0,1,0},0,0.02,0.08},{{1,0,0},-78,0.05,0.4},{{-1,0,0},-78,0.05,0.4},{{0,0,1},-78,0.05,0.4},{{0,0,-1},-78,0.05,0.4}};
         // The stiffer space frame needs smaller integration steps than the
@@ -198,7 +236,8 @@ public:
     VehiclePhysics() { reset(Vec3{}); }
     void reset(Vec3 origin) {
         body=SoftBody{}; accumulator=0; damage_high_water=0;
-        steer=0; steering_center=0; drive=0; brake=0;
+        steer=0; steering_center=0; drive=0; brake=0; handbrake=0;
+        for (int i=0;i<4;++i) { wheel_spin[i]=0; wheel_slip_ratio_[i]=0; wheel_slip_angle_[i]=0; }
         // Variants differ in dimensions, mass, spring tuning and motor force.
         const double half_width = variant == 1 ? 0.68 : (variant == 2 ? 0.84 : 0.72);
         const double half_length = variant == 1 ? 1.35 : (variant == 2 ? 1.65 : 1.45);
@@ -261,6 +300,18 @@ public:
         if (total_mass <= 0) return;
         for (auto& n: body.nodes) n.velocity += impulse*(1.0/total_mass);
     }
+    // Surfaces match the visible prototype arena: crossed asphalt roads,
+    // grass elsewhere, and a concrete ramp/platform. Off-road is grass.
+    Surface surface_at(double x, double z) const {
+        if (map == 1) return Surface::Grass;
+        if (x >= -10 && x <= -2 && z >= -20 && z <= -3) return Surface::Concrete;
+        if (std::abs(x) <= 7 || std::abs(z) <= 7) return Surface::DryAsphalt;
+        return Surface::Grass;
+    }
+    double wheel_slip_ratio(int i) const { return i>=0 && i<4 ? wheel_slip_ratio_[i] : 0; }
+    double wheel_slip_angle(int i) const { return i>=0 && i<4 ? wheel_slip_angle_[i] : 0; }
+    void set_handbrake(double value) { handbrake=std::clamp(value,0.0,1.0); }
+    void set_abs_enabled(bool value) { abs_enabled=value; }
     void set_map(int value) { map=std::clamp(value,0,1); }
     void set_variant(int value) { variant=std::clamp(value,0,2); }
     void set_controls(double s,double t,double b) { steer=std::clamp(s,-1.0,1.0); drive=std::clamp(t,-1.0,1.0); brake=std::clamp(b,0.0,1.0); }
@@ -299,6 +350,23 @@ public:
                 b.velocity += normal*(impulse*ib);
             }
         }
+    }
+    // Attachment groups are the real beams connecting each crush-zone node
+    // to the passenger frame. This is diagnostic groundwork, not a claim
+    // that rendered panels are already detachable.
+    std::array<int,2> attachment_group(int end) const {
+        if (end != 0 && end != 1) return {0,0};
+        const std::size_t first = end == 0 ? 12 : 16;
+        int broken=0, total=0;
+        for (const auto &beam : body.beams) {
+            const bool a_tip=beam.a>=first && beam.a<first+4;
+            const bool b_tip=beam.b>=first && beam.b<first+4;
+            if ((a_tip && beam.b<8) || (b_tip && beam.a<8)) {
+                ++total;
+                if (beam.broken) ++broken;
+            }
+        }
+        return {broken,total};
     }
     int broken_beams() const {
         int count=0;

@@ -13,6 +13,7 @@ var game_port := PORT
 var port_input: SpinBox
 var cars := {}
 var controls := {}
+var handbrakes := {}
 var lights := {}
 var headlights_on := false
 var first_person := false
@@ -45,6 +46,7 @@ var audio_phase := 0.0
 var collision_envelope := 0.0
 var previous_speed := 0.0
 var physics_quality := 2
+var abs_enabled := true
 var steering_sensitivity := 1.0
 var audio_volume := 0.125
 var frame_limit := 60
@@ -93,6 +95,7 @@ func load_settings() -> void:
 	if config.load("user://settings.cfg") == OK:
 		lighting_preset = clampi(int(config.get_value("game", "lighting", 0)), 0, 1)
 		physics_quality = clampi(int(config.get_value("game", "quality", 2)), 0, 3)
+		abs_enabled = bool(config.get_value("game", "abs", true))
 		camera_sensitivity = clampf(float(config.get_value("game", "camera_sensitivity", 1.0)), 0.25, 3.0)
 		steering_sensitivity = clampf(float(config.get_value("game", "steering", 1.0)), 0.3, 2.0)
 		mobile_deadzone = clampf(float(config.get_value("mobile", "deadzone", 0.08)), 0.0, 0.45)
@@ -109,6 +112,7 @@ func load_settings() -> void:
 func save_settings() -> void:
 	var config := ConfigFile.new()
 	config.set_value("game", "quality", physics_quality)
+	config.set_value("game", "abs", abs_enabled)
 	config.set_value("game", "lighting", lighting_preset)
 	config.set_value("game", "steering", steering_sensitivity)
 	config.set_value("game", "camera_sensitivity", camera_sensitivity)
@@ -510,6 +514,12 @@ func set_quality(level: int) -> void:
 		if car.sim != null:
 			car.sim.set_quality(physics_quality)
 
+func set_abs_enabled(enabled: bool) -> void:
+	abs_enabled = enabled
+	for car in cars.values():
+		if car.sim != null: car.sim.set_abs_enabled(enabled)
+	save_settings()
+
 func create_car(id: int) -> void:
 	if cars.has(id): return
 	var view := CarView.new()
@@ -522,6 +532,7 @@ func create_car(id: int) -> void:
 			view.queue_free()
 			return
 		sim.set_quality(physics_quality)
+		sim.set_abs_enabled(abs_enabled)
 		sim.set_variant(selected_vehicle if id == local_id else 0)
 		sim.set_map(selected_map)
 		sim.reset(Vector3(float(cars.size()) * 4.0, 1.0 if selected_map == 1 else 0.0, -8))
@@ -532,6 +543,7 @@ func create_car(id: int) -> void:
 	cars[id] = {"view": view, "sim": sim, "speed": 0.0, "damage": 0.0, "rpm": 900.0, "gear": 1}
 	lights[id] = false
 	controls[id] = Vector3.ZERO
+	handbrakes[id] = 0.0
 	last_input[id] = Time.get_ticks_msec()
 
 func extension_available() -> bool:
@@ -658,6 +670,7 @@ func remove_car(id: int) -> void:
 		cars.erase(id)
 	controls.erase(id)
 	last_input.erase(id)
+	handbrakes.erase(id)
 	vehicle_kinds.erase(id)
 	lights.erase(id)
 
@@ -685,10 +698,11 @@ func leave_game() -> void:
 	if is_instance_valid(mobile_controls): mobile_controls.set_active(false)
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func send_controls(v: Vector3) -> void:
+func send_controls(v: Vector3, handbrake_value: float = 0.0) -> void:
 	if mode != "host": return
 	var id := multiplayer.get_remote_sender_id()
-	if not cars.has(id) or not v.is_finite(): return
+	if not cars.has(id) or not v.is_finite() or not is_finite(handbrake_value): return
+	handbrakes[id] = clampf(handbrake_value, 0.0, 1.0)
 	controls[id] = Vector3(clampf(v.x, -1, 1), clampf(v.y, -1, 1), clampf(v.z, 0, 1))
 	last_input[id] = Time.get_ticks_msec()
 
@@ -797,6 +811,7 @@ func _physics_process(delta: float) -> void:
 	var steer := float(Input.is_key_pressed(KEY_D) or touch_controls.right) - float(Input.is_key_pressed(KEY_A) or touch_controls.left)
 	var throttle := float(Input.is_key_pressed(KEY_W) or touch_controls.forward) - float(Input.is_key_pressed(KEY_S) or touch_controls.reverse)
 	var braking := float(Input.is_key_pressed(KEY_SPACE) or touch_controls.brake)
+	var handbrake_value := float(Input.is_key_pressed(KEY_SHIFT))
 	if is_instance_valid(mobile_controls) and mobile_controls.active:
 		var mobile: Vector3 = mobile_controls.values()
 		if mobile_controls.has_owner("steer") or absf(mobile.x) > 0.001: steer = mobile.x
@@ -810,21 +825,28 @@ func _physics_process(delta: float) -> void:
 		var reverse := maxf(0.0, Input.get_joy_axis(joy, JOY_AXIS_TRIGGER_LEFT))
 		if accelerator > 0.05 or reverse > 0.05: throttle = accelerator - reverse
 		if Input.is_joy_button_pressed(joy, JOY_BUTTON_A): braking = 1.0
+		if Input.is_joy_button_pressed(joy, JOY_BUTTON_B): handbrake_value = 1.0
 	local_controls = Vector3(clampf(steer * steering_sensitivity, -1.0, 1.0), throttle, braking)
-	if paused or inspecting or (is_instance_valid(mobile_controls) and mobile_controls.editing): local_controls = Vector3(0, 0, 1)
+	if paused or inspecting or (is_instance_valid(mobile_controls) and mobile_controls.editing):
+		local_controls = Vector3(0, 0, 1)
+		handbrake_value = 0.0
 	if mode == "client":
 		input_clock += delta
 		if input_clock >= 1.0 / 30.0:
 			input_clock = 0
-			send_controls.rpc_id(1, local_controls)
+			send_controls.rpc_id(1, local_controls, handbrake_value)
 		return
 	controls[local_id] = local_controls
+	handbrakes[local_id] = handbrake_value
 	for id in cars:
 		var sim = cars[id].sim
 		var input: Vector3 = controls.get(id, Vector3.ZERO)
+		var rear_brake: float = handbrakes.get(id, 0.0)
 		if id != local_id and Time.get_ticks_msec() - int(last_input.get(id, 0)) > 500:
 			input = Vector3.ZERO
+			rear_brake = 0.0
 		sim.set_controls(input.x, input.y, input.z)
+		sim.set_handbrake(rear_brake)
 		sim.advance(delta)
 	var ids := cars.keys()
 	for i in ids.size():

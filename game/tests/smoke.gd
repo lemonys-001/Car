@@ -101,6 +101,12 @@ func run_tests() -> void:
 	check(vehicle.damage() > 0.001, "wall impact permanently deforms beams")
 	vehicle.reset(Vector3(0, 0, -8))
 	check(vehicle.damage() == 0, "reset repairs damage")
+	check(vehicle.attachment_group(0) == [0, 12] and vehicle.attachment_group(1) == [0, 12], "native attachment groups reset intact")
+	vehicle.set_abs_enabled(true)
+	vehicle.set_handbrake(1.0)
+	vehicle.advance(1.0 / 60.0)
+	check(is_finite(vehicle.wheel_slip_ratio(0)), "native tire slip is available")
+	vehicle.set_handbrake(0.0)
 	var scene = load("res://main.tscn").instantiate()
 	root.add_child(scene)
 	await process_frame
@@ -122,6 +128,13 @@ func run_tests() -> void:
 	check(scene.menu.pages.MULTIPLAYER.visible and scene.address != null, "multiplayer page contains LAN controls")
 	scene.menu.show_page("SETTINGS")
 	check(scene.menu.pages.SETTINGS.visible, "settings page opens")
+	var abs_setting: CheckButton = scene.menu.pages.SETTINGS.find_child("ABSSetting", true, false)
+	check(abs_setting != null, "ABS setting exists")
+	if abs_setting != null:
+		abs_setting.button_pressed = false
+		check(not scene.abs_enabled, "ABS can be disabled")
+		abs_setting.button_pressed = true
+		check(scene.abs_enabled, "ABS can be enabled")
 	var lighting: OptionButton = scene.menu.pages.SETTINGS.find_child("LightingPreset", true, false)
 	check(lighting != null, "lighting selector exists")
 	if lighting != null:

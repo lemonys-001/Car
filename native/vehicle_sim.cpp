@@ -32,6 +32,12 @@ protected:
         ClassDB::bind_method(D_METHOD("set_quality", "level"), &FlexVehicle::set_quality);
         ClassDB::bind_method(D_METHOD("set_variant", "kind"), &FlexVehicle::set_variant);
         ClassDB::bind_method(D_METHOD("set_map", "kind"), &FlexVehicle::set_map);
+        ClassDB::bind_method(D_METHOD("set_handbrake", "amount"), &FlexVehicle::set_handbrake);
+        ClassDB::bind_method(D_METHOD("set_abs_enabled", "enabled"), &FlexVehicle::set_abs_enabled);
+        ClassDB::bind_method(D_METHOD("wheel_slip_ratio", "wheel"), &FlexVehicle::wheel_slip_ratio);
+        ClassDB::bind_method(D_METHOD("wheel_slip_angle", "wheel"), &FlexVehicle::wheel_slip_angle);
+        ClassDB::bind_method(D_METHOD("wheel_surface", "wheel"), &FlexVehicle::wheel_surface);
+        ClassDB::bind_method(D_METHOD("attachment_group", "end"), &FlexVehicle::attachment_group);
         ClassDB::bind_method(D_METHOD("deform_surface", "arrays", "offsets"), &FlexVehicle::deform_surface);
     }
 public:
@@ -110,6 +116,21 @@ public:
     void apply_impulse(Vector3 impulse) { physics.apply_impulse({impulse.x,impulse.y,impulse.z}); }
     void set_variant(int value) { visual_variant = std::clamp(value, 0, 2); physics.set_variant(value); }
     void set_map(int value) { physics.set_map(value); }
+    void set_handbrake(double value) { physics.set_handbrake(value); }
+    void set_abs_enabled(bool value) { physics.set_abs_enabled(value); }
+    double wheel_slip_ratio(int wheel) const { return physics.wheel_slip_ratio(wheel); }
+    double wheel_slip_angle(int wheel) const { return physics.wheel_slip_angle(wheel); }
+    int wheel_surface(int wheel) const {
+        if (wheel < 0 || wheel > 3) return -1;
+        const auto &p=physics.nodes()[8+wheel].position;
+        return static_cast<int>(physics.surface_at(p.x,p.z));
+    }
+    Array attachment_group(int end) const {
+        auto group=physics.attachment_group(end);
+        Array result;
+        result.push_back(group[0]); result.push_back(group[1]);
+        return result;
+    }
     void set_quality(int q) { physics.set_quality(q); }
     void advance(double dt) { physics.advance(dt); }
     double speed() const { return physics.speed(); }
