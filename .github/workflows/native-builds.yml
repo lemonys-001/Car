@@ -136,13 +136,15 @@ jobs:
       - name: Graphical driving test
         run: |
           mkdir -p dist/qa
-          FLEXDRIVE_SHOTS_DIR="$GITHUB_WORKSPACE/dist/qa" FLEXDRIVE_SCREENSHOT="$GITHUB_WORKSPACE/dist/qa/driving.png" LIBGL_ALWAYS_SOFTWARE=1 RUN_CHECKED_STRICT=1 python scripts/run_checked.py 60 -- xvfb-run -a -s "-screen 0 1280x720x24" "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --audio-driver Dummy --rendering-method gl_compatibility --path game --script res://tests/graphical_smoke.gd
+          FLEXDRIVE_SHOTS_DIR="$GITHUB_WORKSPACE/dist/qa" FLEXDRIVE_SCREENSHOT="$GITHUB_WORKSPACE/dist/qa/driving.png" LIBGL_ALWAYS_SOFTWARE=1 RUN_CHECKED_STRICT=1 python scripts/run_checked.py 120 -- xvfb-run -a -s "-screen 0 1280x720x24" "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --audio-driver Dummy --rendering-method gl_compatibility --path game --script res://tests/graphical_smoke.gd
       - name: Annotate graphical preview
         if: always()
         run: |
           python -m pip install -q pillow
           python scripts/annotate_preview.py dist/qa/01-main-menu.png
           python scripts/annotate_preview.py dist/qa/00-garage.png
+          python scripts/annotate_preview.py dist/qa/09-coupe-showroom.png
+          python scripts/annotate_preview.py dist/qa/10-pickup-showroom.png
           python scripts/annotate_preview.py dist/qa/03-front-three-quarter.png
           python scripts/annotate_preview.py dist/qa/05-crash-site.png
           python scripts/annotate_preview.py dist/qa/06-simulated-mobile-landscape.png

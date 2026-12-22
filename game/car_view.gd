@@ -3,7 +3,9 @@ extends Node3D
 # Original detailed sedan surfaces are flattened once. After structural damage,
 # their vertices and normals are mapped to the simulated frame and crush nodes.
 # Four split source wheels follow the independent soft-body wheel nodes.
-static var prepared_parts: Array = []
+static var prepared_cache := {}
+var prepared_parts: Array = []
+const MODEL_PATHS := ["res://assets/sedan.glb", "res://assets/rally_coupe_basalto.glb", "res://assets/rally_pickup_cuscuz.glb"]
 var draw_enabled := DisplayServer.get_name() != "headless"
 var mesh_instance: Node3D
 var wheel_instances: Array[Node3D] = []
@@ -34,16 +36,7 @@ func _ready() -> void:
 		wheel_instances.append(wheel)
 	if draw_enabled:
 		deformer = ClassDB.instantiate("FlexVehicle")
-		if prepared_parts.is_empty(): prepare_sedan()
-		for part in prepared_parts:
-			var instance := MeshInstance3D.new()
-			instance.name = String(part.name)
-			instance.mesh = part.mesh
-			if part.wheel >= 0:
-				wheel_instances[part.wheel].add_child(instance)
-			else:
-				mesh_instance.add_child(instance)
-				deform_parts.append({"instance": instance, "source": part})
+		install_variant(0)
 	for i in 2:
 		var light := SpotLight3D.new()
 		light.light_color = Color(1.0, 0.93, 0.78)
@@ -63,8 +56,8 @@ func _ready() -> void:
 # Flatten the source hierarchy into vehicle-local coordinates. Wheel triangles
 # in the source are combined into four meshes; split them by wheel centre,
 # so their poses follow independent simulated suspension nodes.
-func prepare_sedan() -> void:
-	var scene: PackedScene = load("res://assets/sedan.glb")
+func prepare_model(kind: int) -> void:
+	var scene: PackedScene = load(MODEL_PATHS[kind])
 	if scene == null:
 		push_error("Detailed sedan model could not be loaded")
 		return
@@ -73,8 +66,8 @@ func prepare_sedan() -> void:
 	add_child(source)
 	for node in source.find_children("*", "MeshInstance3D", true, false):
 		var item := node as MeshInstance3D
-		if item.mesh == null: continue
-		var is_wheel := "wheels" in String(item.name).to_lower()
+		if item.mesh == null or String(item.name).to_lower() == "shadow": continue
+		var is_wheel := "wheel" in String(item.name).to_lower()
 		var transform_to_vehicle: Transform3D = global_transform.affine_inverse() * item.global_transform
 		var normal_basis: Basis = transform_to_vehicle.basis.inverse().transposed()
 		for surface_index in item.mesh.get_surface_count():
@@ -120,13 +113,46 @@ func prepare_sedan() -> void:
 				if grouped[i].is_empty(): continue
 				var wheel_arrays: Array = arrays.duplicate()
 				var wheel_vertices := vertices.duplicate()
-				var pivot := Vector3(0.714 if i % 2 else -0.714, 0.303, 1.253 if i >= 2 else -1.253)
+				var pivot := wheel_pivot(kind, i)
 				for v in wheel_vertices.size(): wheel_vertices[v] -= pivot
 				wheel_arrays[Mesh.ARRAY_VERTEX] = wheel_vertices
 				wheel_arrays[Mesh.ARRAY_INDEX] = grouped[i]
 				add_prepared_part(wheel_arrays, material, i, item.name)
 	source.queue_free()
 	if prepared_parts.is_empty(): push_error("Detailed sedan contains no drawable meshes")
+
+func wheel_pivot(kind: int, i: int) -> Vector3:
+	var sign_x := 1.0 if i % 2 else -1.0
+	var sign_z := 1.0 if i >= 2 else -1.0
+	if kind == 1: return Vector3((0.745 if i >= 2 else 0.735) * sign_x, 0.31, 1.20 * sign_z)
+	if kind == 2: return Vector3((0.705 if i >= 2 else 0.695) * sign_x, 0.305, 1.32 * sign_z)
+	return Vector3(0.714 * sign_x, 0.303, 1.253 * sign_z)
+
+func install_variant(kind: int) -> void:
+	for child in mesh_instance.get_children():
+		mesh_instance.remove_child(child)
+		child.queue_free()
+	for wheel in wheel_instances:
+		for child in wheel.get_children():
+			wheel.remove_child(child)
+			child.queue_free()
+	deform_parts.clear()
+	previous_offsets.clear()
+	deformation_active = false
+	if not prepared_cache.has(kind):
+		prepared_parts = []
+		prepare_model(kind)
+		prepared_cache[kind] = prepared_parts
+	prepared_parts = prepared_cache[kind]
+	for part in prepared_parts:
+		var instance := MeshInstance3D.new()
+		instance.name = String(part.name)
+		instance.mesh = part.mesh
+		if part.wheel >= 0:
+			wheel_instances[part.wheel].add_child(instance)
+		else:
+			mesh_instance.add_child(instance)
+			deform_parts.append({"instance": instance, "source": part})
 
 func add_prepared_part(arrays: Array, material: Material, wheel: int, name: StringName) -> void:
 	var mesh := ArrayMesh.new()
@@ -187,7 +213,12 @@ func set_cockpit(_enabled: bool) -> void:
 	mesh_instance.visible = true
 
 func set_variant(kind: int) -> void:
+	kind = clampi(kind, 0, 2)
+	if variant == kind: return
 	variant = kind
+	if draw_enabled and is_instance_valid(mesh_instance):
+		deformer.set_variant(kind)
+		install_variant(kind)
 
 func set_state(p: PackedVector3Array, immediate := false, v := PackedVector3Array()) -> void:
 	if p.size() != 20: return
@@ -228,7 +259,8 @@ func _process(delta: float) -> void:
 		# through the individual suspension mass's movement.
 		var half_width := 0.68 if variant == 1 else (0.84 if variant == 2 else 0.72)
 		var half_length := 1.35 if variant == 1 else (1.65 if variant == 2 else 1.45)
-		var offset := Vector3((0.714 - half_width - 0.18) * (1.0 if i % 2 else -1.0), -0.077, (1.253 - (half_length - 0.35)) * (1.0 if i >= 2 else -1.0))
+		var pivot := wheel_pivot(variant, i)
+		var offset := Vector3(pivot.x - (half_width + 0.18) * (1.0 if i % 2 else -1.0), pivot.y - 0.38, pivot.z - (half_length - 0.35) * (1.0 if i >= 2 else -1.0))
 		wheel_instances[i].global_transform = Transform3D(orientation * Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, wheel_angle), points[8 + i] + orientation * offset)
 	for i in 2:
 		beams[i].global_position = origin + orientation * Vector3(-0.65 if i == 0 else 0.65, 0.70, 1.95)

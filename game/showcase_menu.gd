@@ -36,6 +36,10 @@ func show_page(name: String) -> void:
 	for key in nav_buttons: nav_buttons[key].modulate = Color.WHITE if key == name else Color(0.72, 0.79, 0.82)
 	if is_instance_valid(page_title): page_title.text = "FLEXDRIVE  /  " + name
 
+func select_vehicle(index: int) -> void:
+	game.selected_vehicle = clampi(index, 0, 2)
+	if is_instance_valid(preview): preview.set_vehicle(game.selected_vehicle)
+
 func build(owner_game: Node) -> void:
 	game = owner_game
 	name = "MainMenu"
@@ -124,18 +128,17 @@ func build(owner_game: Node) -> void:
 	var hint := section_label("W / S DRIVE   ·   A / D STEER\nSPACE BRAKE   ·   C CAMERA", 13)
 	hint.modulate = Color(0.68, 0.81, 0.85)
 	play.add_child(hint)
-	var garage := create_page("GARAGE", "STREET SEDAN", "One detailed vehicle is currently available. Drag the preview to rotate it.")
+	var garage := create_page("GARAGE", "VEHICLES", "Choose a vehicle. Drag the live preview to rotate it.")
 	page_stack.add_child(garage)
-	garage.add_child(section_label("MODEL  /  STREET SEDAN", 15))
-	garage.add_child(section_label("Soft-body frame  ·  independent suspension\nOriginal detailed exterior and interior", 14))
-	garage.add_child(section_label("PHYSICS PRESET", 13))
-	var vehicle_select := OptionButton.new()
-	vehicle_select.name = "PhysicsPreset"
-	for label in ["STANDARD", "SPORT TUNE", "HEAVY TUNE"]: vehicle_select.add_item(label)
-	vehicle_select.select(game.selected_vehicle)
-	vehicle_select.item_selected.connect(func(index: int): game.selected_vehicle = index)
-	garage.add_child(vehicle_select)
-	garage.add_child(section_label("Presets change physics only; they do not change the model.", 12))
+	for entry in [
+		["STREET SEDAN", "916 kg  /  AWD  /  standard", 0],
+		["SPORT COUPE", "716 kg  /  AWD  /  sport", 1],
+		["PICKUP", "1276 kg  /  AWD  /  heavy", 2],
+	]:
+		var card: Button = game.button(garage, entry[0] + "\n" + entry[1], Callable(self, "select_vehicle").bind(entry[2]))
+		card.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		card.custom_minimum_size.y = 66
+	garage.add_child(section_label("Masses represent the simulated node masses; power is not yet calibrated in horsepower.", 12))
 	game.button(garage, "DRIVE THIS VEHICLE  →", game.start_solo)
 	var multi := create_page("MULTIPLAYER", "LOCAL MULTIPLAYER", "Host or join a session on your local network.")
 	page_stack.add_child(multi)

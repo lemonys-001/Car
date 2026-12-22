@@ -12,6 +12,7 @@ using namespace godot;
 class FlexVehicle : public RefCounted {
     GDCLASS(FlexVehicle, RefCounted)
     flexdrive::VehiclePhysics physics;
+    int visual_variant = 0;
 protected:
     static void _bind_methods() {
         ClassDB::bind_method(D_METHOD("reset", "origin"), &FlexVehicle::reset);
@@ -54,18 +55,20 @@ public:
         auto *nout = has_normals ? normals.ptrw() : nullptr;
         auto *tout = has_tangents ? tangents.ptrw() : nullptr;
         const auto *o = offsets.ptr();
+        const float half_width = visual_variant == 1 ? 0.68f : (visual_variant == 2 ? 0.84f : 0.72f);
+        const float half_length = visual_variant == 1 ? 1.35f : (visual_variant == 2 ? 1.65f : 1.45f);
         for (int i=0;i<count;++i) {
             Vector3 p = vout[i];
             // Smooth trilinear weights, clamped outside the frame. End panels
             // follow the nearest front/rear cross-section, not a fake damage mesh.
-            float u=std::clamp((p.x+0.72f)/1.44f,0.0f,1.0f);
+            float u=std::clamp((p.x+half_width)/(2.0f*half_width),0.0f,1.0f);
             float v=std::clamp((p.y-0.72f)/0.65f,0.0f,1.0f);
             // Interior interpolates between frame ends. Exterior nose and
             // tail instead interpolate to their own simulated crush nodes.
-            float z0=-1.45f, z1=1.45f;
+            float z0=-half_length, z1=half_length;
             int zone=0;
-            if (offsets.size()==16 && p.z < -1.45f) { z0=-2.02f; z1=-1.45f; zone=-1; }
-            if (offsets.size()==16 && p.z >  1.45f) { z0= 1.45f; z1= 2.02f; zone= 1; }
+            if (offsets.size()==16 && p.z < -half_length) { z0=-half_length-0.57f; z1=-half_length; zone=-1; }
+            if (offsets.size()==16 && p.z >  half_length) { z0= half_length; z1= half_length+0.57f; zone= 1; }
             const float w=std::clamp((p.z-z0)/(z1-z0),0.0f,1.0f);
             Vector3 displacement, dx, dy, dz;
             for (int layer=0;layer<2;++layer) for(int side=0;side<2;++side) {
@@ -81,7 +84,7 @@ public:
             }
             vout[i] = p+displacement;
             if (has_normals || has_tangents) {
-                dx *= p.x > -0.72f && p.x < 0.72f ? 1.0f/1.44f : 0.0f;
+                dx *= p.x > -half_width && p.x < half_width ? 1.0f/(2.0f*half_width) : 0.0f;
                 dy *= p.y > 0.72f && p.y < 1.37f ? 1.0f/0.65f : 0.0f;
                 dz *= p.z > z0 && p.z < z1 ? 1.0f/(z1-z0) : 0.0f;
                 Basis jacobian;
@@ -105,7 +108,7 @@ public:
     void reset(Vector3 p) { physics.reset({p.x,p.y,p.z}); }
     void set_controls(double s, double t, double b) { physics.set_controls(s,t,b); }
     void apply_impulse(Vector3 impulse) { physics.apply_impulse({impulse.x,impulse.y,impulse.z}); }
-    void set_variant(int value) { physics.set_variant(value); }
+    void set_variant(int value) { visual_variant = std::clamp(value, 0, 2); physics.set_variant(value); }
     void set_map(int value) { physics.set_map(value); }
     void set_quality(int q) { physics.set_quality(q); }
     void advance(double dt) { physics.advance(dt); }
