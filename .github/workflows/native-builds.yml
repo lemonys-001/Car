@@ -159,6 +159,7 @@ jobs:
           python -m pip install -q pillow
           python scripts/annotate_preview.py dist/qa/13-candidate-assembled.png
           python scripts/annotate_preview.py dist/qa/14-candidate-isolated.png
+          python scripts/annotate_preview.py dist/qa/15-candidate-remainder.png
           python scripts/annotate_preview.py dist/qa/01-main-menu.png
           python scripts/annotate_preview.py dist/qa/00-garage.png
           python scripts/annotate_preview.py dist/qa/09-coupe-showroom.png

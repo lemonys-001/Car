@@ -66,12 +66,23 @@ func run_test() -> void:
 		push_error("Expected five candidate material meshes, found %d" % candidates)
 		quit(1)
 		return
+	# A close front view makes the actual triangle selection reviewable rather
+	# than inferring its shape from a tiny full-car thumbnail.
+	camera.position = Vector3(0, 1.10, 5.1)
+	camera.look_at(Vector3(0, 0.53, 1.95), Vector3.UP)
 	await process_frame
 	if not await capture("14-candidate-isolated"):
 		push_error("Could not capture isolated candidate")
 		quit(1)
 		return
-	print("Rendered unreviewed sedan fascia candidate in isolation")
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		node.visible = not String(node.name).begins_with("UNREVIEWED_FASCIA_")
+	await process_frame
+	if not await capture("15-candidate-remainder"):
+		push_error("Could not capture the remaining body")
+		quit(1)
+		return
+	print("Rendered unreviewed sedan fascia and remaining body")
 	world.queue_free()
 	await process_frame
 	quit(0)
