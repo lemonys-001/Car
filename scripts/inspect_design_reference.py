@@ -36,6 +36,6 @@ for index, top in enumerate(range(0, image.height, 900)):
     buf = io.BytesIO()
     part.save(buf, format='JPEG', quality=60, optimize=True)
     encoded = base64.b64encode(buf.getvalue()).decode()
-    pieces = [encoded[i:i+30000] for i in range(0, len(encoded), 30000)]
+    pieces = [encoded[i:i+3500] for i in range(0, len(encoded), 3500)]
     for segment, payload in enumerate(pieces):
         print(f'::notice title=Reference image {index:02d} part {segment:02d}::{payload}')
