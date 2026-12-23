@@ -6,6 +6,7 @@ sent to the site. The generated image remains a CI artifact/annotation.
 import base64
 import io
 import json
+import os
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
@@ -25,16 +26,17 @@ with sync_playwright() as p:
         heading:describe(document.querySelector('h1')), subheading:describe(document.querySelector('h2')),
         links:[...document.querySelectorAll('a')].slice(0,8).map(describe)};
     }''')
-    print('::notice title=Reference computed styles::' + json.dumps(styles, separators=(',', ':')))
     browser.close()
 image = Image.open('/tmp/flexdrive-reference.png').convert('RGB')
 # Keep each part within GitHub's annotation size limits. Separate images preserve
 # readable detail; the viewer can examine them independently.
 for index, top in enumerate(range(0, image.height, 900)):
+    if index != int(os.environ.get('REFERENCE_PART', '0')):
+        continue
     part = image.crop((0, top, image.width, min(top+900, image.height)))
-    part.thumbnail((1000, 625))
+    part.thumbnail((800, 500))
     buf = io.BytesIO()
-    part.save(buf, format='JPEG', quality=60, optimize=True)
+    part.save(buf, format='JPEG', quality=30, optimize=True)
     encoded = base64.b64encode(buf.getvalue()).decode()
     pieces = [encoded[i:i+3500] for i in range(0, len(encoded), 3500)]
     for segment, payload in enumerate(pieces):

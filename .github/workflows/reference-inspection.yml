@@ -9,6 +9,9 @@ permissions:
 jobs:
   capture:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        part: [0, 1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,4 +24,6 @@ jobs:
           python -m pip install playwright pillow
           python -m playwright install --with-deps chromium
       - name: Capture the provided public reference
+        env:
+          REFERENCE_PART: ${{ matrix.part }}
         run: python scripts/inspect_design_reference.py
