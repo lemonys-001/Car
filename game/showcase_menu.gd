@@ -21,10 +21,10 @@ func create_page(name: String, title: String, description: String) -> VBoxContai
 	page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	page.add_theme_constant_override("separation", 12)
 	page.visible = false
-	var title_label := section_label(title, 26)
+	var title_label := section_label(title, 38 if name == "PLAY" else 30)
 	page.add_child(title_label)
 	var desc := section_label(description, 15)
-	desc.modulate = Color(0.66, 0.80, 0.84)
+	desc.modulate = Color(0.68, 0.71, 0.67)
 	page.add_child(desc)
 	pages[name] = page
 	return page
@@ -33,7 +33,7 @@ func show_page(name: String) -> void:
 	if not pages.has(name): return
 	current_page = name
 	for key in pages: pages[key].visible = key == name
-	for key in nav_buttons: nav_buttons[key].modulate = Color.WHITE if key == name else Color(0.72, 0.79, 0.82)
+	for key in nav_buttons: nav_buttons[key].modulate = Color.WHITE if key == name else Color(0.67, 0.71, 0.67)
 	if is_instance_valid(page_title): page_title.text = "FLEXDRIVE  /  " + name
 
 func select_vehicle(index: int) -> void:
@@ -45,7 +45,7 @@ func build(owner_game: Node) -> void:
 	name = "MainMenu"
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var backdrop := ColorRect.new()
-	backdrop.color = Color(0.018, 0.032, 0.047)
+	backdrop.color = Color(0.043, 0.059, 0.055)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(backdrop)
 	# Render the real vehicle behind the interface, not in a bordered tile.
@@ -61,43 +61,36 @@ func build(owner_game: Node) -> void:
 	frame.add_theme_constant_override("margin_right", 20)
 	frame.add_theme_constant_override("margin_bottom", 16)
 	add_child(frame)
-	var layout := HBoxContainer.new()
+	# A compact horizontal masthead leaves the vehicle as the visual focal point.
+	var layout := VBoxContainer.new()
 	layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layout.add_theme_constant_override("separation", 16)
+	layout.add_theme_constant_override("separation", 18)
 	frame.add_child(layout)
-	var sidebar := VBoxContainer.new()
-	sidebar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sidebar.name = "Navigation"
-	sidebar.custom_minimum_size.x = 205
-	sidebar.add_theme_constant_override("separation", 10)
-	layout.add_child(sidebar)
-	var brand := section_label("FLEXDRIVE", 30)
-	brand.add_theme_color_override("font_color", Color(0.85, 0.97, 1.0))
-	sidebar.add_child(brand)
-	var caption := section_label("DRIVE  /  EXPLORE  /  TEST", 11)
-	caption.modulate = Color(0.40, 0.76, 0.84)
-	sidebar.add_child(caption)
-	var spacer := Control.new()
-	spacer.custom_minimum_size.y = 28
-	sidebar.add_child(spacer)
-	for name in ["PLAY", "GARAGE", "MULTIPLAYER", "SETTINGS"]:
-		var b: Button = game.button(sidebar, name, Callable(self, "show_page").bind(name))
-		b.name = name.capitalize() + "Navigation"
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(190, 48)
-		nav_buttons[name] = b
-	var flexible := Control.new()
-	flexible.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sidebar.add_child(flexible)
-	var quit_button: Button = game.button(sidebar, "EXIT", func(): get_tree().quit())
-	quit_button.custom_minimum_size = Vector2(190, 44)
+	var header := HBoxContainer.new()
+	header.name = "Navigation"
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_theme_constant_override("separation", 6)
+	layout.add_child(header)
+	var brand := section_label("FLEXDRIVE", 24)
+	brand.add_theme_color_override("font_color", Color(0.80, 1.0, 0.22))
+	brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(brand)
+	for nav_name in ["PLAY", "GARAGE", "MULTIPLAYER", "SETTINGS"]:
+		var b: Button = game.button(header, nav_name, Callable(self, "show_page").bind(nav_name))
+		b.name = nav_name.capitalize() + "Navigation"
+		b.custom_minimum_size = Vector2(72, 42)
+		b.add_theme_font_size_override("font_size", 12)
+		nav_buttons[nav_name] = b
+	var quit_button: Button = game.button(header, "EXIT", func(): get_tree().quit())
+	quit_button.custom_minimum_size = Vector2(52, 42)
+	quit_button.add_theme_font_size_override("font_size", 12)
 	var stage := VBoxContainer.new()
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stage.add_theme_constant_override("separation", 10)
 	layout.add_child(stage)
 	page_title = section_label("FLEXDRIVE  /  PLAY", 13)
-	page_title.modulate = Color(0.45, 0.80, 0.87)
+	page_title.modulate = Color(0.80, 1.0, 0.22)
 	stage.add_child(page_title)
 	var content := HBoxContainer.new()
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -106,7 +99,7 @@ func build(owner_game: Node) -> void:
 	stage.add_child(content)
 	var page_panel := PanelContainer.new()
 	page_panel.custom_minimum_size.x = 330
-	page_panel.add_theme_stylebox_override("panel", game.panel_style(Color(0.025, 0.04, 0.055, 0.88), Color(0.14, 0.27, 0.31)))
+	page_panel.add_theme_stylebox_override("panel", game.panel_style(Color(0.043, 0.059, 0.055, 0.94), Color(0.19, 0.23, 0.20)))
 	content.add_child(page_panel)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -116,7 +109,7 @@ func build(owner_game: Node) -> void:
 	page_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	page_stack.custom_minimum_size.x = 300
 	scroll.add_child(page_stack)
-	var play := create_page("PLAY", "READY TO DRIVE", "Choose a map and take the current vehicle onto the test course.")
+	var play := create_page("PLAY", "DRIVE.\nDEFORM.\nREPEAT.", "Choose a map and take the current vehicle onto the test course.")
 	page_stack.add_child(play)
 	game.map_select = OptionButton.new()
 	game.map_select.add_item("TEST ARENA")
@@ -124,9 +117,15 @@ func build(owner_game: Node) -> void:
 	game.map_select.select(game.selected_map)
 	game.map_select.item_selected.connect(game.select_map)
 	play.add_child(game.map_select)
-	game.button(play, "START SOLO DRIVE  →", game.start_solo)
+	var start_button: Button = game.button(play, "START SOLO DRIVE  →", game.start_solo)
+	var primary: StyleBoxFlat = game.panel_style(Color(0.80, 1.0, 0.22), Color(0.80, 1.0, 0.22))
+	var primary_hover: StyleBoxFlat = game.panel_style(Color(0.88, 1.0, 0.45), Color(0.88, 1.0, 0.45))
+	start_button.add_theme_stylebox_override("normal", primary)
+	start_button.add_theme_stylebox_override("hover", primary_hover)
+	start_button.add_theme_color_override("font_color", Color(0.06, 0.08, 0.03))
+	start_button.add_theme_color_override("font_hover_color", Color(0.06, 0.08, 0.03))
 	var hint := section_label("W / S DRIVE   ·   A / D STEER\nSPACE BRAKE   ·   C CAMERA", 13)
-	hint.modulate = Color(0.68, 0.81, 0.85)
+	hint.modulate = Color(0.68, 0.71, 0.67)
 	play.add_child(hint)
 	var garage := create_page("GARAGE", "VEHICLES", "Choose a vehicle. Drag the live preview to rotate it.")
 	page_stack.add_child(garage)
@@ -206,6 +205,6 @@ func build(owner_game: Node) -> void:
 	content.add_child(preview_space)
 	game.status_label = section_label("READY", 12)
 	game.status_label.name = "SessionStatus"
-	game.status_label.modulate = Color(0.65, 0.82, 0.86)
+	game.status_label.modulate = Color(0.68, 0.71, 0.67)
 	stage.add_child(game.status_label)
 	show_page("PLAY")

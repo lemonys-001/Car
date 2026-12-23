@@ -371,27 +371,27 @@ func panel_style(background: Color, border: Color) -> StyleBoxFlat:
 	style.bg_color = background
 	style.border_color = border
 	style.set_border_width_all(1)
-	style.set_corner_radius_all(6)
+	style.set_corner_radius_all(0)
 	style.set_content_margin_all(10.0)
 	return style
 
 func make_theme() -> Theme:
 	var theme := Theme.new()
-	var normal := panel_style(Color(0.09, 0.15, 0.20, 0.96), Color(0.20, 0.31, 0.38))
-	var hover := panel_style(Color(0.13, 0.29, 0.36), Color(0.30, 0.75, 0.82))
-	var pressed := panel_style(Color(0.08, 0.40, 0.46), Color(0.46, 0.90, 0.92))
+	var normal := panel_style(Color(0.055, 0.075, 0.065, 0.97), Color(0.19, 0.23, 0.20))
+	var hover := panel_style(Color(0.14, 0.19, 0.10), Color(0.80, 1.0, 0.22))
+	var pressed := panel_style(Color(0.28, 0.38, 0.10), Color(0.80, 1.0, 0.22))
 	for kind in ["Button", "OptionButton"]:
 		theme.set_stylebox("normal", kind, normal)
 		theme.set_stylebox("hover", kind, hover)
 		theme.set_stylebox("pressed", kind, pressed)
-		theme.set_color("font_color", kind, Color(0.86, 0.94, 0.96))
+		theme.set_color("font_color", kind, Color(0.95, 0.96, 0.93))
 		theme.set_color("font_hover_color", kind, Color.WHITE)
 		theme.set_font_size("font_size", kind, 17)
 	theme.set_stylebox("normal", "LineEdit", normal)
 	theme.set_stylebox("focus", "LineEdit", hover)
 	theme.set_color("font_color", "LineEdit", Color(0.9, 0.96, 0.98))
 	theme.set_font_size("font_size", "LineEdit", 17)
-	theme.set_color("font_color", "Label", Color(0.86, 0.93, 0.95))
+	theme.set_color("font_color", "Label", Color(0.95, 0.96, 0.93))
 	return theme
 
 func build_ui() -> void:
@@ -465,7 +465,7 @@ func build_ui() -> void:
 	layer.add_child(pause_menu)
 	var shade := ColorRect.new()
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shade.color = Color(0.015, 0.025, 0.04, 0.8)
+	shade.color = Color(0.025, 0.04, 0.03, 0.88)
 	pause_menu.add_child(shade)
 	var pause_column := VBoxContainer.new()
 	pause_column.position = Vector2(40, 40)

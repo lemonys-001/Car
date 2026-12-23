@@ -25,9 +25,9 @@ func _ready() -> void:
 	var world := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.035, 0.07, 0.095)
+	env.background_color = Color(0.043, 0.059, 0.055)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.62, 0.76, 0.85)
+	env.ambient_light_color = Color(0.75, 0.80, 0.70)
 	env.ambient_light_energy = 0.85
 	world.environment = env
 	preview_root.add_child(world)
@@ -44,7 +44,7 @@ func _ready() -> void:
 	disk.radial_segments = 48
 	platform.mesh = disk
 	var floor_mat := StandardMaterial3D.new()
-	floor_mat.albedo_color = Color(0.055, 0.10, 0.12)
+	floor_mat.albedo_color = Color(0.075, 0.10, 0.08)
 	floor_mat.metallic = 0.32
 	floor_mat.roughness = 0.52
 	platform.material_override = floor_mat
@@ -54,7 +54,7 @@ func _ready() -> void:
 	camera.current = true
 	camera.fov = 33.0
 	# Leave the vehicle unobstructed by the navigation and page panel.
-	camera.h_offset = -1.5
+	camera.h_offset = -0.9
 	preview_root.add_child(camera)
 	camera.position = Vector3(5.3, 2.65, 6.2)
 	camera.look_at(Vector3(0, 0.75, 0), Vector3.UP)
