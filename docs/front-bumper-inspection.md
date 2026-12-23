@@ -35,3 +35,21 @@ existing arena shapes and a static triangle collision shape matching the
 rendered off-road heightfield. Native vehicles still use the C++ collision
 solver. These colliders are a prerequisite for debris, not a detachable-part
 implementation, and current maps do not contain buildings.
+
+## Triangle-level candidate
+
+`scripts/split_sedan_fascia.py` now produces a reproducible, original-geometry
+front-fascia proposal at `art/sedan/sedan_fascia_candidate.glb` with per-surface
+triangle ordinals in the adjacent JSON manifest. It does not modify or replace
+`game/assets/sedan.glb`. At-rest geometry is partitioned by index, so the
+source vertex streams, material/texture references and parent transforms are
+unchanged; the original index stream is split between retained and candidate
+nodes. `tests/test_sedan_partition.py` checks triangle counts and identity,
+including byte-for-byte source buffers and reproducible output.
+
+The selection is a spatial proposal, not an authored component boundary.
+Inspected software-rendered close-ups in `evidence/2109f34-candidate-*.jpg`
+show unwanted jagged upper-edge geometry and a corresponding rough boundary on
+the remainder. It requires triangle-level editing/review before use as a
+bumper. This candidate has no bumper-specific attachments, collision shape,
+rigid-body detachment, repair or LAN replication.

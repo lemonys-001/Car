@@ -14,3 +14,14 @@ PNGs are available in that run's `FlexDrive-graphical-test` artifact.
 No image here shows a detachable part or a city map: neither is implemented.
 The required side/rear comparisons, detached debris, cities, and actual device
 captures remain outstanding.
+
+## Unreviewed sedan fascia partition
+
+`2109f34-candidate-isolated.jpg` and `2109f34-candidate-remainder.jpg` are
+actual Godot Linux software-rendered close-up previews from
+[CI run 51217907794](https://github.com/lemonys-001/Car/actions/runs/51217907794).
+The first isolates the proposed extracted original triangles; the second hides
+those triangles to show the remaining vehicle. The candidate visibly includes
+jagged upper-edge geometry, so it is **not a verified clean bumper**. This is an
+asset-selection review, not physical detachment or a simulated crash. The
+full-resolution PNGs are in that run's `FlexDrive-graphical-test` artifact.
