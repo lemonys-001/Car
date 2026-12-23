@@ -5,6 +5,7 @@ test: build/soft_body_test build/vehicle_test build/tire_test
 	./build/soft_body_test
 	./build/vehicle_test
 	./build/tire_test
+	python3 tests/test_sedan_partition.py
 build/soft_body_test: src/soft_body.cpp src/soft_body.hpp tests/soft_body_test.cpp
 	mkdir -p build
 	$(CXX) $(CXXFLAGS) src/soft_body.cpp tests/soft_body_test.cpp -o $@

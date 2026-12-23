@@ -37,3 +37,11 @@ The native tire path uses a wheel angular-speed approximation, slip ratio and sl
 Front and rear crush-zone attachment-beam failure counts and one-shot native fracture events are exposed for diagnostics. Each event reports the beam and its endpoint positions and velocities at the actual failure substep; repair clears pending events. The events are not yet mapped to component meshes or synchronized as debris, and **physical detachable parts and debris are not implemented**. The city maps, expanded audio system, surface-specific audio, and physical Android testing remain outstanding. Native tests cover the force cap, surface coefficients, dry-road/grass acceleration, braking, handbrake slip, localized beam failures and existing stability regressions; they are not a substitute for full vehicle-dynamics validation.
 
 Arena camera colliders also expose a dedicated layer for independent rigid bodies; the off-road heightfield has a static triangle collider matching its rendered tessellation. These are debris-collision prerequisites, not vehicle collision or a claim of detachable parts. See `docs/front-bumper-inspection.md` for the asset and structural limitations.
+
+An offline **unreviewed** sedan front-fascia partition is available as
+`art/sedan/sedan_fascia_candidate.glb`; run
+`python3 scripts/split_sedan_fascia.py` to reproduce it and its triangle manifest.
+Integrity tests verify the partition does not add or lose triangles, alter
+vertex data or change material references. The selection is only a spatial
+proposal, not a reviewed bumper boundary; it is not used in gameplay and does
+not implement physical detachment. See `art/sedan/ATTRIBUTION.md` for licensing.
