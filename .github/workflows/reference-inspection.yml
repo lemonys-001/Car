@@ -1,6 +1,9 @@
 name: Reference visual inspection
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/inspect_design_reference.py'
 permissions:
   contents: read
 jobs:

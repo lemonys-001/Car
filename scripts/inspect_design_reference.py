@@ -1,6 +1,6 @@
 """Capture the public design reference for visual review in CI.
 
-Only the user-supplied public URL is visited. Nothing from the repository is
+Only the user-supplied public design URL is visited. Nothing from the repository is
 sent to the site. The generated image remains a CI artifact/annotation.
 """
 import base64
